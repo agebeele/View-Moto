@@ -1,13 +1,11 @@
 package com.example.ui.screens
 
-import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -23,13 +21,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Call
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Emergency
 import androidx.compose.material.icons.filled.LocalHospital
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.ShareLocation
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -40,6 +35,7 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
@@ -61,11 +57,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.model.EmergencyContact
 import com.example.ui.theme.AlertRed
-import com.example.ui.theme.CockpitCardBg
-import com.example.ui.theme.CockpitCardBorder
-import com.example.ui.theme.HighContrastWhite
 import com.example.ui.theme.SafeGreen
-import com.example.ui.theme.TextSecondary
 
 @Composable
 fun EmergencyContactsDialog(
@@ -77,6 +69,12 @@ fun EmergencyContactsDialog(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+
+    val cardBg = MaterialTheme.colorScheme.surfaceVariant
+    val subtleBg = MaterialTheme.colorScheme.surfaceContainerHighest
+    val borderColor = MaterialTheme.colorScheme.outlineVariant
+    val primaryText = MaterialTheme.colorScheme.onSurface
+    val secondaryText = MaterialTheme.colorScheme.onSurfaceVariant
 
     var isAddingNew by remember { mutableStateOf(false) }
     var editingContact by remember { mutableStateOf<EmergencyContact?>(null) }
@@ -138,10 +136,10 @@ fun EmergencyContactsDialog(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
                     .testTag("emergency_contacts_crud_dialog"),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                // Call 911 Direct Action
                 Button(
                     onClick = { dialPhoneNumber("911") },
                     shape = RoundedCornerShape(12.dp),
@@ -156,11 +154,10 @@ fun EmergencyContactsDialog(
                     Text("LLAMAR AL 911 (EMERGENCIAS)", fontWeight = FontWeight.Black, color = Color.White, fontSize = 12.sp)
                 }
 
-                // SOS Location SMS
                 Button(
                     onClick = { sendSosLocationSms() },
                     shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2C1620)),
+                    colors = ButtonDefaults.buttonColors(containerColor = AlertRed.copy(alpha = 0.14f)),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(42.dp)
@@ -172,8 +169,6 @@ fun EmergencyContactsDialog(
                     Text("Enviar SMS de Alerta con Coordenadas GPS", fontWeight = FontWeight.Bold, color = AlertRed, fontSize = 11.sp)
                 }
 
-                Spacer(modifier = Modifier.height(2.dp))
-
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -183,7 +178,7 @@ fun EmergencyContactsDialog(
                         text = "Contactos Registrados (${contacts.size})",
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
-                        color = HighContrastWhite
+                        color = primaryText
                     )
 
                     TextButton(
@@ -206,15 +201,14 @@ fun EmergencyContactsDialog(
                 Text(
                     text = "Toca un contacto o presiona \"Editar\" para cambiar nombre, teléfono o parentesco.",
                     fontSize = 11.sp,
-                    color = TextSecondary,
+                    color = secondaryText,
                     lineHeight = 15.sp
                 )
 
-                // Scrollable List of Contacts with CRUD Actions
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 260.dp)
+                        .heightIn(max = 220.dp)
                         .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
@@ -229,13 +223,13 @@ fun EmergencyContactsDialog(
                         }
                         Card(
                             shape = RoundedCornerShape(12.dp),
-                            colors = CardDefaults.cardColors(containerColor = Color(0xFF161822)),
+                            colors = CardDefaults.cardColors(containerColor = subtleBg),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(12.dp))
                                 .border(
                                     1.dp,
-                                    if (contact.isPrimary) AlertRed.copy(alpha = 0.8f) else CockpitCardBorder,
+                                    if (contact.isPrimary) AlertRed.copy(alpha = 0.8f) else borderColor,
                                     RoundedCornerShape(12.dp)
                                 )
                                 .clickable { openEditor() }
@@ -253,7 +247,7 @@ fun EmergencyContactsDialog(
                                         Text(
                                             text = contact.name,
                                             fontWeight = FontWeight.Bold,
-                                            color = HighContrastWhite,
+                                            color = primaryText,
                                             fontSize = 13.sp
                                         )
                                         if (contact.isPrimary) {
@@ -278,7 +272,7 @@ fun EmergencyContactsDialog(
                                     Text(
                                         text = "${contact.phone} · ${contact.relationship}",
                                         fontSize = 11.sp,
-                                        color = TextSecondary
+                                        color = secondaryText
                                     )
 
                                     Spacer(modifier = Modifier.height(4.dp))
@@ -295,7 +289,6 @@ fun EmergencyContactsDialog(
                                 }
 
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    // Direct Dial Button
                                     IconButton(
                                         onClick = { dialPhoneNumber(contact.phone) },
                                         modifier = Modifier.size(36.dp)
@@ -308,7 +301,6 @@ fun EmergencyContactsDialog(
                                         )
                                     }
 
-                                    // Edit Button
                                     IconButton(
                                         onClick = { openEditor() },
                                         modifier = Modifier
@@ -318,12 +310,11 @@ fun EmergencyContactsDialog(
                                         Icon(
                                             imageVector = Icons.Default.Edit,
                                             contentDescription = "Editar contacto",
-                                            tint = Color.LightGray,
+                                            tint = primaryText,
                                             modifier = Modifier.size(17.dp)
                                         )
                                     }
 
-                                    // Delete Button
                                     IconButton(
                                         onClick = { onDeleteContact(contact.id) },
                                         modifier = Modifier.size(36.dp)
@@ -331,7 +322,7 @@ fun EmergencyContactsDialog(
                                         Icon(
                                             imageVector = Icons.Default.Delete,
                                             contentDescription = "Eliminar contacto",
-                                            tint = Color.Gray,
+                                            tint = secondaryText,
                                             modifier = Modifier.size(17.dp)
                                         )
                                     }
@@ -345,14 +336,13 @@ fun EmergencyContactsDialog(
         confirmButton = {},
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Cerrar", color = Color.Gray)
+                Text("Cerrar", color = secondaryText)
             }
         },
-        containerColor = CockpitCardBg,
+        containerColor = cardBg,
         modifier = modifier
     )
 
-    // Sub-dialog: Add / Edit Contact Form
     if (isAddingNew || editingContact != null) {
         val isEditing = editingContact != null
         AlertDialog(
@@ -364,13 +354,15 @@ fun EmergencyContactsDialog(
                 Text(
                     text = if (isEditing) "Editar Contacto de Emergencia" else "Nuevo Contacto de Emergencia",
                     fontWeight = FontWeight.Bold,
-                    color = HighContrastWhite,
+                    color = primaryText,
                     fontSize = 16.sp
                 )
             },
             text = {
                 Column(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     OutlinedTextField(
@@ -381,9 +373,9 @@ fun EmergencyContactsDialog(
                         shape = RoundedCornerShape(10.dp),
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = AlertRed,
-                            unfocusedBorderColor = CockpitCardBorder,
-                            focusedTextColor = HighContrastWhite,
-                            unfocusedTextColor = HighContrastWhite
+                            unfocusedBorderColor = borderColor,
+                            focusedTextColor = primaryText,
+                            unfocusedTextColor = primaryText
                         ),
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -396,9 +388,9 @@ fun EmergencyContactsDialog(
                         shape = RoundedCornerShape(10.dp),
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = AlertRed,
-                            unfocusedBorderColor = CockpitCardBorder,
-                            focusedTextColor = HighContrastWhite,
-                            unfocusedTextColor = HighContrastWhite
+                            unfocusedBorderColor = borderColor,
+                            focusedTextColor = primaryText,
+                            unfocusedTextColor = primaryText
                         ),
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -411,9 +403,9 @@ fun EmergencyContactsDialog(
                         shape = RoundedCornerShape(10.dp),
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = AlertRed,
-                            unfocusedBorderColor = CockpitCardBorder,
-                            focusedTextColor = HighContrastWhite,
-                            unfocusedTextColor = HighContrastWhite
+                            unfocusedBorderColor = borderColor,
+                            focusedTextColor = primaryText,
+                            unfocusedTextColor = primaryText
                         ),
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -431,7 +423,7 @@ fun EmergencyContactsDialog(
                         Text(
                             text = "Marcar como Contacto Principal (ICE)",
                             fontSize = 12.sp,
-                            color = HighContrastWhite
+                            color = primaryText
                         )
                     }
                 }
@@ -474,10 +466,10 @@ fun EmergencyContactsDialog(
                         editingContact = null
                     }
                 ) {
-                    Text("Cancelar", color = Color.Gray)
+                    Text("Cancelar", color = secondaryText)
                 }
             },
-            containerColor = CockpitCardBg
+            containerColor = cardBg
         )
     }
 }

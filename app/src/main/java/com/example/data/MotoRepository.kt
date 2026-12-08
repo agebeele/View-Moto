@@ -11,9 +11,6 @@ import com.example.model.MotoProfile
 import com.example.model.RoutePoint
 import com.example.model.ServiceCategory
 import com.example.model.ServiceRecord
-import com.example.model.SingleTireData
-import com.example.model.TireStatus
-import com.example.model.TpmsData
 import com.example.model.TripRecord
 import com.example.model.VisualThemeMode
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -30,9 +27,8 @@ class MotoRepository {
             brandModel = "RT250 SPORT",
             plateNumber = "94MZB1",
             currentOdometerKm = 1250.0,
-            targetTirePressureFrontPsi = 29.0,
-            targetTirePressureRearPsi = 33.0,
             themeMode = VisualThemeMode.CYBER_CYAN,
+            isDarkMode = true,
             graphicStyle = BikeGraphicStyle.TRANSPARENT_STUDIO_PNG
         ),
         MotoProfile(
@@ -41,9 +37,8 @@ class MotoRepository {
             brandModel = "ITALIKA 300Z",
             plateNumber = "88KLA2",
             currentOdometerKm = 3954.8,
-            targetTirePressureFrontPsi = 29.0,
-            targetTirePressureRearPsi = 33.0,
             themeMode = VisualThemeMode.NEON_MAGENTA,
+            isDarkMode = true,
             graphicStyle = BikeGraphicStyle.TRANSPARENT_STUDIO_PNG
         ),
         MotoProfile(
@@ -52,9 +47,8 @@ class MotoRepository {
             brandModel = "YAMAHA MT-03",
             plateNumber = "72KLA3",
             currentOdometerKm = 12450.0,
-            targetTirePressureFrontPsi = 29.0,
-            targetTirePressureRearPsi = 36.0,
             themeMode = VisualThemeMode.CYBER_CYAN,
+            isDarkMode = true,
             graphicStyle = BikeGraphicStyle.TRANSPARENT_STUDIO_PNG
         )
     )
@@ -64,25 +58,6 @@ class MotoRepository {
 
     private val _profile = MutableStateFlow(initialGarage[0])
     val profile: StateFlow<MotoProfile> = _profile.asStateFlow()
-
-    private val _tpms = MutableStateFlow(
-        TpmsData(
-            isConnected = true,
-            frontTire = SingleTireData(
-                pressurePsi = 29.4,
-                temperatureC = 28.2,
-                batteryPercent = 94,
-                status = TireStatus.NORMAL
-            ),
-            rearTire = SingleTireData(
-                pressurePsi = 32.8,
-                temperatureC = 31.0,
-                batteryPercent = 89,
-                status = TireStatus.NORMAL
-            )
-        )
-    )
-    val tpms: StateFlow<TpmsData> = _tpms.asStateFlow()
 
     private val _activeTrip = MutableStateFlow(ActiveTripState())
     val activeTrip: StateFlow<ActiveTripState> = _activeTrip.asStateFlow()
@@ -627,33 +602,4 @@ class MotoRepository {
         }
     }
 
-    private fun evaluateTireStatus(psi: Double, isFront: Boolean): TireStatus {
-        return if (isFront) {
-            when {
-                psi < 24.0 -> TireStatus.CRITICAL_LOW
-                psi < 27.0 -> TireStatus.WARNING_LOW
-                psi > 36.0 -> TireStatus.WARNING_HIGH
-                else -> TireStatus.NORMAL
-            }
-        } else {
-            when {
-                psi < 26.0 -> TireStatus.CRITICAL_LOW
-                psi < 30.0 -> TireStatus.WARNING_LOW
-                psi > 40.0 -> TireStatus.WARNING_HIGH
-                else -> TireStatus.NORMAL
-            }
-        }
-    }
-
-    fun updateTpmsPressure(frontPsi: Double, rearPsi: Double) {
-        val frontStatus = evaluateTireStatus(frontPsi, isFront = true)
-        val rearStatus = evaluateTireStatus(rearPsi, isFront = false)
-        _tpms.update {
-            it.copy(
-                frontTire = it.frontTire.copy(pressurePsi = frontPsi, status = frontStatus),
-                rearTire = it.rearTire.copy(pressurePsi = rearPsi, status = rearStatus),
-                lastUpdateEpochMs = System.currentTimeMillis()
-            )
-        }
-    }
 }

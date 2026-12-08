@@ -7,9 +7,11 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -20,8 +22,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.NotificationsActive
@@ -65,9 +67,6 @@ import com.example.model.MotoProfile
 import com.example.model.ServiceCategory
 import com.example.model.ServiceRecord
 import com.example.ui.theme.AlertRed
-import com.example.ui.theme.CockpitCardBg
-import com.example.ui.theme.CockpitCardBorder
-import com.example.ui.theme.HighContrastWhite
 import com.example.ui.theme.SafeGreen
 import com.example.ui.theme.WarningAmber
 
@@ -90,6 +89,10 @@ fun MaintenanceScreen(
 ) {
     val context = LocalContext.current
     val accentColor = MaterialTheme.colorScheme.primary
+    val cardBg = MaterialTheme.colorScheme.surfaceVariant
+    val borderColor = MaterialTheme.colorScheme.outlineVariant
+    val textPrimary = MaterialTheme.colorScheme.onBackground
+    val textSecondary = MaterialTheme.colorScheme.onSurfaceVariant
 
     var showOdometerDialog by remember { mutableStateOf(false) }
     var showAddServiceDialog by remember { mutableStateOf(false) }
@@ -101,257 +104,166 @@ fun MaintenanceScreen(
         }
     }
 
-    LazyColumn(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
-            .statusBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 8.dp)
-            .testTag("maintenance_screen"),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+            .background(MaterialTheme.colorScheme.background)
+            .testTag("maintenance_screen")
     ) {
-        item {
-            // Header: Centro de mantenimiento
-            Text(
-                text = "Centro de mantenimiento",
-                fontSize = 28.sp,
-                fontWeight = FontWeight.Black,
-                color = HighContrastWhite,
-                letterSpacing = (-0.5).sp
-            )
+        val isLandscape = maxWidth > maxHeight && maxWidth >= 560.dp
 
-            Spacer(modifier = Modifier.height(14.dp))
-
-            // Odómetro Estimado Card matching Screenshot 5
-            Card(
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = CockpitCardBg),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .border(1.dp, CockpitCardBorder, RoundedCornerShape(20.dp))
-                    .testTag("odometer_card")
-            ) {
-                Column(modifier = Modifier.padding(18.dp)) {
-                    Text(
-                        text = "ODÓMETRO ESTIMADO",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        letterSpacing = 1.2.sp
-                    )
-
-                    Spacer(modifier = Modifier.height(4.dp))
-
-                    Text(
-                        text = "${String.format("%.1f", profile.currentOdometerKm)} km",
-                        fontSize = 34.sp,
-                        fontWeight = FontWeight.Black,
-                        color = HighContrastWhite
-                    )
-
-                    Spacer(modifier = Modifier.height(6.dp))
-
-                    Text(
-                        text = "Modificar kilometraje >",
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = accentColor,
-                        modifier = Modifier
-                            .clickable { showOdometerDialog = true }
-                            .testTag("edit_odometer_button")
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(14.dp))
-
-            // PDF Export and Urgent Push Notification Action Bar
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Button(
-                    onClick = onExportPdf,
-                    shape = RoundedCornerShape(16.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = accentColor),
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(52.dp)
-                        .testTag("export_pdf_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.PictureAsPdf,
-                        contentDescription = "PDF",
-                        tint = Color.White,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = "Exportar PDF",
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White
-                    )
-                }
-
-                OutlinedButton(
-                    onClick = onSendUrgentPushAlert,
-                    shape = RoundedCornerShape(16.dp),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = WarningAmber),
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(52.dp)
-                        .border(1.dp, WarningAmber, RoundedCornerShape(16.dp))
-                        .testTag("push_notification_alert_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.NotificationsActive,
-                        contentDescription = "Push",
-                        tint = WarningAmber,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = "Alerta Push",
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = WarningAmber
-                    )
-                }
-            }
-        }
-
-        // Section: Estado de Componentes / Próximos Cambios
-        item {
-            Text(
-                text = "ESTADO DE PRÓXIMOS CAMBIOS",
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                letterSpacing = 1.2.sp
-            )
-        }
-
-        items(componentIntervals) { interval ->
-            ComponentIntervalCard(interval = interval, accentColor = accentColor)
-        }
-
-        item {
-            Spacer(modifier = Modifier.height(6.dp))
-
-            // Big Action Button: Registrar Servicio
-            Button(
-                onClick = { showAddServiceDialog = true },
-                shape = RoundedCornerShape(20.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = accentColor),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(54.dp)
-                    .testTag("register_service_button")
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Add,
-                    contentDescription = null,
-                    tint = Color.White
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = "Registrar servicio",
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White
-                )
-            }
-
-            Spacer(modifier = Modifier.height(14.dp))
-
-            // Section: Búsqueda avanzada & Historial de servicios
-            Text(
-                text = "Historial de servicios",
-                fontSize = 22.sp,
-                fontWeight = FontWeight.Black,
-                color = HighContrastWhite
-            )
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            // Advanced Search Input Field
-            OutlinedTextField(
-                value = searchQuery,
-                onValueChange = onSearchQueryChange,
-                placeholder = { Text("Buscar por servicio, taller o notas...", color = Color.Gray, fontSize = 13.sp) },
-                leadingIcon = {
-                    Icon(imageVector = Icons.Default.Search, contentDescription = "Buscar", tint = accentColor)
-                },
-                shape = RoundedCornerShape(16.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = accentColor,
-                    unfocusedBorderColor = CockpitCardBorder,
-                    focusedContainerColor = CockpitCardBg,
-                    unfocusedContainerColor = CockpitCardBg,
-                    focusedTextColor = HighContrastWhite,
-                    unfocusedTextColor = HighContrastWhite
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("service_search_input")
-            )
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            // Category Filter Chips Row
-            val scrollFilterState = rememberScrollState()
+        if (isLandscape) {
             Row(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(scrollFilterState),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                ServiceCategory.entries.forEach { category ->
-                    val isSelected = selectedCategory == category
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(if (isSelected) accentColor else CockpitCardBg)
-                            .border(1.dp, if (isSelected) accentColor else CockpitCardBorder, RoundedCornerShape(12.dp))
-                            .clickable { onCategorySelect(category) }
-                            .padding(horizontal = 12.dp, vertical = 7.dp)
-                            .testTag("filter_chip_${category.name}")
-                    ) {
-                        Text(
-                            text = category.displayName,
-                            fontSize = 11.sp,
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                            color = if (isSelected) Color.White else HighContrastWhite
+                // LEFT PANE: Header, Odometer, Actions & Component Intervals
+                LazyColumn(
+                    modifier = Modifier
+                        .weight(0.45f)
+                        .fillMaxHeight(),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    item {
+                        MaintenanceTopSection(
+                            profile = profile,
+                            accentColor = accentColor,
+                            onEditOdometer = { showOdometerDialog = true },
+                            onExportPdf = onExportPdf,
+                            onSendUrgentPushAlert = onSendUrgentPushAlert,
+                            compact = true
                         )
                     }
+                    item {
+                        Text(
+                            text = "ESTADO DE PRÓXIMOS CAMBIOS",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = textSecondary,
+                            letterSpacing = 1.2.sp
+                        )
+                    }
+                    items(componentIntervals) { interval ->
+                        ComponentIntervalCard(interval = interval, accentColor = accentColor)
+                    }
+                    item { Spacer(modifier = Modifier.height(12.dp)) }
                 }
-            }
-        }
 
-        // List of filtered service records
-        if (services.isEmpty()) {
-            item {
-                Box(
-                    contentAlignment = Alignment.Center,
+                // RIGHT PANE: Register Service + Search/Filter + Service History
+                LazyColumn(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 32.dp)
+                        .weight(0.55f)
+                        .fillMaxHeight(),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Text(
-                        text = "No se encontraron registros de servicio.",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontSize = 14.sp
-                    )
+                    item {
+                        ServiceHistoryControls(
+                            searchQuery = searchQuery,
+                            selectedCategory = selectedCategory,
+                            accentColor = accentColor,
+                            onAddServiceClick = { showAddServiceDialog = true },
+                            onSearchQueryChange = onSearchQueryChange,
+                            onCategorySelect = onCategorySelect
+                        )
+                    }
+
+                    if (services.isEmpty()) {
+                        item {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 32.dp)
+                            ) {
+                                Text(
+                                    text = "No se encontraron registros de servicio.",
+                                    color = textSecondary,
+                                    fontSize = 14.sp
+                                )
+                            }
+                        }
+                    } else {
+                        items(services) { record ->
+                            ServiceRecordCard(record = record, accentColor = accentColor)
+                        }
+                    }
+
+                    item { Spacer(modifier = Modifier.height(12.dp)) }
                 }
             }
         } else {
-            items(services) { record ->
-                ServiceRecordCard(record = record, accentColor = accentColor)
-            }
-        }
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                item {
+                    MaintenanceTopSection(
+                        profile = profile,
+                        accentColor = accentColor,
+                        onEditOdometer = { showOdometerDialog = true },
+                        onExportPdf = onExportPdf,
+                        onSendUrgentPushAlert = onSendUrgentPushAlert,
+                        compact = false
+                    )
+                }
 
-        item {
-            Spacer(modifier = Modifier.height(24.dp))
+                item {
+                    Text(
+                        text = "ESTADO DE PRÓXIMOS CAMBIOS",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = textSecondary,
+                        letterSpacing = 1.2.sp
+                    )
+                }
+
+                items(componentIntervals) { interval ->
+                    ComponentIntervalCard(interval = interval, accentColor = accentColor)
+                }
+
+                item {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    ServiceHistoryControls(
+                        searchQuery = searchQuery,
+                        selectedCategory = selectedCategory,
+                        accentColor = accentColor,
+                        onAddServiceClick = { showAddServiceDialog = true },
+                        onSearchQueryChange = onSearchQueryChange,
+                        onCategorySelect = onCategorySelect
+                    )
+                }
+
+                if (services.isEmpty()) {
+                    item {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 32.dp)
+                        ) {
+                            Text(
+                                text = "No se encontraron registros de servicio.",
+                                color = textSecondary,
+                                fontSize = 14.sp
+                            )
+                        }
+                    }
+                } else {
+                    items(services) { record ->
+                        ServiceRecordCard(record = record, accentColor = accentColor)
+                    }
+                }
+
+                item {
+                    Spacer(modifier = Modifier.height(24.dp))
+                }
+            }
         }
     }
 
@@ -360,16 +272,22 @@ fun MaintenanceScreen(
         var tempOdometer by remember { mutableStateOf(profile.currentOdometerKm.toInt().toString()) }
         AlertDialog(
             onDismissRequest = { showOdometerDialog = false },
-            title = { Text("Modificar Kilometraje", fontWeight = FontWeight.Bold, color = HighContrastWhite) },
+            title = { Text("Modificar Kilometraje", fontWeight = FontWeight.Bold, color = textPrimary) },
             text = {
                 Column {
-                    Text("Ingresa la lectura actual del velocímetro físico de tu moto:", color = Color.LightGray, fontSize = 13.sp)
+                    Text("Ingresa la lectura actual del velocímetro físico de tu moto:", color = textSecondary, fontSize = 13.sp)
                     Spacer(modifier = Modifier.height(10.dp))
                     OutlinedTextField(
                         value = tempOdometer,
                         onValueChange = { tempOdometer = it.filter { ch -> ch.isDigit() || ch == '.' } },
                         label = { Text("Kilómetros totales") },
                         shape = RoundedCornerShape(12.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = textPrimary,
+                            unfocusedTextColor = textPrimary,
+                            focusedBorderColor = accentColor,
+                            unfocusedBorderColor = borderColor
+                        ),
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
@@ -388,17 +306,16 @@ fun MaintenanceScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showOdometerDialog = false }) {
-                    Text("Cancelar", color = Color.Gray)
+                    Text("Cancelar", color = textSecondary)
                 }
             },
-            containerColor = CockpitCardBg
+            containerColor = cardBg
         )
     }
 
     // Dialog: Registrar Servicio
     if (showAddServiceDialog) {
         AddServiceDialog(
-            currentOdometer = profile.currentOdometerKm,
             accentColor = accentColor,
             onDismiss = { showAddServiceDialog = false },
             onConfirm = { title, cat, cost, notes ->
@@ -410,25 +327,242 @@ fun MaintenanceScreen(
 }
 
 @Composable
+private fun MaintenanceTopSection(
+    profile: MotoProfile,
+    accentColor: Color,
+    onEditOdometer: () -> Unit,
+    onExportPdf: () -> Unit,
+    onSendUrgentPushAlert: () -> Unit,
+    compact: Boolean
+) {
+    val cardBg = MaterialTheme.colorScheme.surfaceVariant
+    val borderColor = MaterialTheme.colorScheme.outlineVariant
+    val textPrimary = MaterialTheme.colorScheme.onBackground
+    val textSecondary = MaterialTheme.colorScheme.onSurfaceVariant
+
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(
+            text = "Centro de mantenimiento",
+            fontSize = if (compact) 22.sp else 28.sp,
+            fontWeight = FontWeight.Black,
+            color = textPrimary,
+            letterSpacing = (-0.5).sp
+        )
+
+        Card(
+            shape = RoundedCornerShape(20.dp),
+            colors = CardDefaults.cardColors(containerColor = cardBg),
+            modifier = Modifier
+                .fillMaxWidth()
+                .border(1.dp, borderColor, RoundedCornerShape(20.dp))
+                .testTag("odometer_card")
+        ) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                Text(
+                    text = "ODÓMETRO ESTIMADO",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = textSecondary,
+                    letterSpacing = 1.2.sp
+                )
+
+                Spacer(modifier = Modifier.height(4.dp))
+
+                Text(
+                    text = "${String.format("%.1f", profile.currentOdometerKm)} km",
+                    fontSize = if (compact) 28.sp else 34.sp,
+                    fontWeight = FontWeight.Black,
+                    color = textPrimary
+                )
+
+                Spacer(modifier = Modifier.height(6.dp))
+
+                Text(
+                    text = "Modificar kilometraje >",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = accentColor,
+                    modifier = Modifier
+                        .clickable { onEditOdometer() }
+                        .testTag("edit_odometer_button")
+                )
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Button(
+                onClick = onExportPdf,
+                shape = RoundedCornerShape(16.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = accentColor),
+                modifier = Modifier
+                    .weight(1f)
+                    .height(48.dp)
+                    .testTag("export_pdf_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Default.PictureAsPdf,
+                    contentDescription = "PDF",
+                    tint = Color.White,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = "Exportar PDF",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White
+                )
+            }
+
+            OutlinedButton(
+                onClick = onSendUrgentPushAlert,
+                shape = RoundedCornerShape(16.dp),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = WarningAmber),
+                modifier = Modifier
+                    .weight(1f)
+                    .height(48.dp)
+                    .border(1.dp, WarningAmber, RoundedCornerShape(16.dp))
+                    .testTag("push_notification_alert_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Default.NotificationsActive,
+                    contentDescription = "Push",
+                    tint = WarningAmber,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = "Alerta Push",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = WarningAmber
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ServiceHistoryControls(
+    searchQuery: String,
+    selectedCategory: ServiceCategory,
+    accentColor: Color,
+    onAddServiceClick: () -> Unit,
+    onSearchQueryChange: (String) -> Unit,
+    onCategorySelect: (ServiceCategory) -> Unit
+) {
+    val cardBg = MaterialTheme.colorScheme.surfaceVariant
+    val borderColor = MaterialTheme.colorScheme.outlineVariant
+    val textPrimary = MaterialTheme.colorScheme.onBackground
+    val textSecondary = MaterialTheme.colorScheme.onSurfaceVariant
+
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Button(
+            onClick = onAddServiceClick,
+            shape = RoundedCornerShape(20.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = accentColor),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(50.dp)
+                .testTag("register_service_button")
+        ) {
+            Icon(
+                imageVector = Icons.Default.Add,
+                contentDescription = null,
+                tint = Color.White
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = "Registrar servicio",
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold,
+                color = Color.White
+            )
+        }
+
+        Text(
+            text = "Historial de servicios",
+            fontSize = 20.sp,
+            fontWeight = FontWeight.Black,
+            color = textPrimary
+        )
+
+        OutlinedTextField(
+            value = searchQuery,
+            onValueChange = onSearchQueryChange,
+            placeholder = { Text("Buscar por servicio, taller o notas...", color = textSecondary, fontSize = 13.sp) },
+            leadingIcon = {
+                Icon(imageVector = Icons.Default.Search, contentDescription = "Buscar", tint = accentColor)
+            },
+            shape = RoundedCornerShape(16.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = accentColor,
+                unfocusedBorderColor = borderColor,
+                focusedContainerColor = cardBg,
+                unfocusedContainerColor = cardBg,
+                focusedTextColor = textPrimary,
+                unfocusedTextColor = textPrimary
+            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("service_search_input")
+        )
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            ServiceCategory.entries.forEach { category ->
+                val isSelected = selectedCategory == category
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (isSelected) accentColor else cardBg)
+                        .border(1.dp, if (isSelected) accentColor else borderColor, RoundedCornerShape(12.dp))
+                        .clickable { onCategorySelect(category) }
+                        .padding(horizontal = 12.dp, vertical = 7.dp)
+                        .testTag("filter_chip_${category.name}")
+                ) {
+                    Text(
+                        text = category.displayName,
+                        fontSize = 11.sp,
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                        color = if (isSelected) Color.White else textPrimary
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 fun ComponentIntervalCard(
     interval: ComponentInterval,
     accentColor: Color
 ) {
-    val statusColor = if (interval.isUrgent) AlertRed else SafeGreen
+    val cardBg = MaterialTheme.colorScheme.surfaceVariant
+    val borderColor = MaterialTheme.colorScheme.outlineVariant
+    val textPrimary = MaterialTheme.colorScheme.onBackground
+    val textSecondary = MaterialTheme.colorScheme.onSurfaceVariant
     val progress = (1.0 - (interval.remainingKm / interval.intervalKm)).toFloat().coerceIn(0f, 1f)
 
     Card(
         shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = CockpitCardBg),
+        colors = CardDefaults.cardColors(containerColor = cardBg),
         modifier = Modifier
             .fillMaxWidth()
             .border(
                 width = 1.dp,
-                color = if (interval.isUrgent) AlertRed.copy(alpha = 0.8f) else CockpitCardBorder,
+                color = if (interval.isUrgent) AlertRed.copy(alpha = 0.8f) else borderColor,
                 shape = RoundedCornerShape(18.dp)
             )
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
+        Column(modifier = Modifier.padding(14.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -439,7 +573,8 @@ fun ComponentIntervalCard(
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Black,
                     color = accentColor,
-                    letterSpacing = 1.sp
+                    letterSpacing = 1.sp,
+                    modifier = Modifier.weight(1f)
                 )
 
                 if (interval.isUrgent) {
@@ -455,14 +590,13 @@ fun ComponentIntervalCard(
 
             Text(
                 text = "Faltan ${String.format("%.1f", interval.remainingKm)} km",
-                fontSize = 24.sp,
+                fontSize = 22.sp,
                 fontWeight = FontWeight.Black,
-                color = HighContrastWhite
+                color = textPrimary
             )
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            // Progress Bar matching Screenshot 5
             LinearProgressIndicator(
                 progress = { progress },
                 modifier = Modifier
@@ -470,7 +604,7 @@ fun ComponentIntervalCard(
                     .height(8.dp)
                     .clip(RoundedCornerShape(4.dp)),
                 color = if (interval.isUrgent) AlertRed else accentColor,
-                trackColor = Color(0xFF2A2B3A)
+                trackColor = borderColor
             )
 
             Spacer(modifier = Modifier.height(8.dp))
@@ -487,7 +621,7 @@ fun ComponentIntervalCard(
             Text(
                 text = "Último cambio: ${interval.lastServiceKm.toInt()} km  ·  Próximo: ${interval.nextServiceKm.toInt()} km",
                 fontSize = 11.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = textSecondary
             )
         }
     }
@@ -498,12 +632,17 @@ fun ServiceRecordCard(
     record: ServiceRecord,
     accentColor: Color
 ) {
+    val cardBg = MaterialTheme.colorScheme.surfaceVariant
+    val borderColor = MaterialTheme.colorScheme.outlineVariant
+    val textPrimary = MaterialTheme.colorScheme.onBackground
+    val textSecondary = MaterialTheme.colorScheme.onSurfaceVariant
+
     Card(
         shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = CockpitCardBg),
+        colors = CardDefaults.cardColors(containerColor = cardBg),
         modifier = Modifier
             .fillMaxWidth()
-            .border(1.dp, CockpitCardBorder, RoundedCornerShape(16.dp))
+            .border(1.dp, borderColor, RoundedCornerShape(16.dp))
             .testTag("service_record_${record.id}")
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
@@ -515,7 +654,7 @@ fun ServiceRecordCard(
                 Text(
                     text = record.dateDisplay,
                     fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = textSecondary,
                     fontWeight = FontWeight.Bold
                 )
 
@@ -533,7 +672,7 @@ fun ServiceRecordCard(
                 text = record.title,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.Bold,
-                color = HighContrastWhite
+                color = textPrimary
             )
 
             if (record.notes.isNotEmpty()) {
@@ -541,7 +680,7 @@ fun ServiceRecordCard(
                 Text(
                     text = record.notes,
                     fontSize = 12.sp,
-                    color = Color.LightGray
+                    color = textSecondary
                 )
             }
 
@@ -550,7 +689,7 @@ fun ServiceRecordCard(
             Text(
                 text = "Odómetro: ${record.odometerKm.toInt()} km  ·  ${record.workshopName}",
                 fontSize = 11.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = textSecondary
             )
         }
     }
@@ -559,11 +698,15 @@ fun ServiceRecordCard(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AddServiceDialog(
-    currentOdometer: Double,
     accentColor: Color,
     onDismiss: () -> Unit,
     onConfirm: (String, ServiceCategory, Double, String) -> Unit
 ) {
+    val cardBg = MaterialTheme.colorScheme.surfaceVariant
+    val borderColor = MaterialTheme.colorScheme.outlineVariant
+    val textPrimary = MaterialTheme.colorScheme.onBackground
+    val textSecondary = MaterialTheme.colorScheme.onSurfaceVariant
+
     var title by remember { mutableStateOf("") }
     var selectedCategory by remember { mutableStateOf(ServiceCategory.ACEITE) }
     var costText by remember { mutableStateOf("650") }
@@ -572,15 +715,24 @@ fun AddServiceDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Registrar Nuevo Servicio", fontWeight = FontWeight.Black, color = HighContrastWhite) },
+        title = { Text("Registrar Nuevo Servicio", fontWeight = FontWeight.Black, color = textPrimary) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 OutlinedTextField(
                     value = title,
                     onValueChange = { title = it },
                     label = { Text("Descripción del servicio") },
                     placeholder = { Text("ej. Cambio de Aceite y Filtro") },
                     shape = RoundedCornerShape(12.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = textPrimary,
+                        unfocusedTextColor = textPrimary,
+                        focusedBorderColor = accentColor,
+                        unfocusedBorderColor = borderColor
+                    ),
                     modifier = Modifier.fillMaxWidth()
                 )
 
@@ -595,6 +747,12 @@ fun AddServiceDialog(
                         label = { Text("Categoría de Servicio") },
                         trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expandedDropdown) },
                         shape = RoundedCornerShape(12.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = textPrimary,
+                            unfocusedTextColor = textPrimary,
+                            focusedBorderColor = accentColor,
+                            unfocusedBorderColor = borderColor
+                        ),
                         modifier = Modifier.menuAnchor().fillMaxWidth()
                     )
 
@@ -619,6 +777,12 @@ fun AddServiceDialog(
                     onValueChange = { costText = it.filter { c -> c.isDigit() || c == '.' } },
                     label = { Text("Costo Total (MXN)") },
                     shape = RoundedCornerShape(12.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = textPrimary,
+                        unfocusedTextColor = textPrimary,
+                        focusedBorderColor = accentColor,
+                        unfocusedBorderColor = borderColor
+                    ),
                     modifier = Modifier.fillMaxWidth()
                 )
 
@@ -628,6 +792,12 @@ fun AddServiceDialog(
                     label = { Text("Notas técnicas o taller") },
                     placeholder = { Text("ej. Marca de repuesto, garantía...") },
                     shape = RoundedCornerShape(12.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = textPrimary,
+                        unfocusedTextColor = textPrimary,
+                        focusedBorderColor = accentColor,
+                        unfocusedBorderColor = borderColor
+                    ),
                     modifier = Modifier.fillMaxWidth()
                 )
             }
@@ -647,9 +817,9 @@ fun AddServiceDialog(
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Cancelar", color = Color.Gray)
+                Text("Cancelar", color = textSecondary)
             }
         },
-        containerColor = CockpitCardBg
+        containerColor = cardBg
     )
 }

@@ -2,7 +2,6 @@ package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -13,14 +12,17 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
@@ -40,7 +42,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -53,20 +54,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.R
 import com.example.model.MotoProfile
 import com.example.model.VisualThemeMode
 import com.example.ui.theme.AlertRed
-import com.example.ui.theme.CockpitBackground
-import com.example.ui.theme.CockpitCardBg
-import com.example.ui.theme.CockpitCardBorder
-import com.example.ui.theme.HighContrastWhite
-import com.example.ui.theme.TextSecondary
 
 @Composable
 fun BikeSelectorDialog(
@@ -78,13 +72,19 @@ fun BikeSelectorDialog(
     onDismiss: () -> Unit
 ) {
     val accentColor = MaterialTheme.colorScheme.primary
+    val onPrimaryColor = MaterialTheme.colorScheme.onPrimary
+    val cardBg = MaterialTheme.colorScheme.surfaceVariant
+    val subtleBg = MaterialTheme.colorScheme.surfaceContainerHighest
+    val borderColor = MaterialTheme.colorScheme.outlineVariant
+    val primaryText = MaterialTheme.colorScheme.onSurface
+    val secondaryText = MaterialTheme.colorScheme.onSurfaceVariant
+
     var isAddingBike by remember { mutableStateOf(false) }
 
     BackHandler(enabled = isAddingBike) {
         isAddingBike = false
     }
 
-    // Form inputs for new bike
     var newNickname by remember { mutableStateOf("") }
     var newModel by remember { mutableStateOf("") }
     var newPlate by remember { mutableStateOf("") }
@@ -120,27 +120,27 @@ fun BikeSelectorDialog(
                             text = if (isAddingBike) "Nueva Motocicleta" else "Mi Garaje de Motos",
                             fontSize = 18.sp,
                             fontWeight = FontWeight.Black,
-                            color = HighContrastWhite
+                            color = primaryText
                         )
                         Text(
                             text = if (isAddingBike) "Registrar datos técnicos" else "Escoge la moto activa para rodar",
                             fontSize = 11.sp,
-                            color = TextSecondary
+                            color = secondaryText
                         )
                     }
                 }
 
                 IconButton(onClick = onDismiss) {
-                    Icon(imageVector = Icons.Default.Close, contentDescription = "Cerrar", tint = TextSecondary)
+                    Icon(imageVector = Icons.Default.Close, contentDescription = "Cerrar", tint = secondaryText)
                 }
             }
         },
         text = {
             if (isAddingBike) {
-                // Add New Motorcycle Form
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
                         .padding(vertical = 4.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
@@ -148,13 +148,13 @@ fun BikeSelectorDialog(
                         value = newNickname,
                         onValueChange = { newNickname = it },
                         label = { Text("Apodo de la Moto") },
-                        placeholder = { Text("Ej: LA CHUCHA, LA DIABLA") },
+                        placeholder = { Text("Ej: RUTH, LA DIABLA") },
                         singleLine = true,
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = accentColor,
-                            unfocusedBorderColor = CockpitCardBorder,
-                            focusedTextColor = HighContrastWhite,
-                            unfocusedTextColor = HighContrastWhite
+                            unfocusedBorderColor = borderColor,
+                            focusedTextColor = primaryText,
+                            unfocusedTextColor = primaryText
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -165,13 +165,13 @@ fun BikeSelectorDialog(
                         value = newModel,
                         onValueChange = { newModel = it },
                         label = { Text("Marca y Modelo") },
-                        placeholder = { Text("Ej: ITALIKA 300Z, YAMAHA MT-03, KTM 390") },
+                        placeholder = { Text("Ej: RT250 SPORT, YAMAHA MT-03") },
                         singleLine = true,
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = accentColor,
-                            unfocusedBorderColor = CockpitCardBorder,
-                            focusedTextColor = HighContrastWhite,
-                            unfocusedTextColor = HighContrastWhite
+                            unfocusedBorderColor = borderColor,
+                            focusedTextColor = primaryText,
+                            unfocusedTextColor = primaryText
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -190,9 +190,9 @@ fun BikeSelectorDialog(
                             singleLine = true,
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedBorderColor = accentColor,
-                                unfocusedBorderColor = CockpitCardBorder,
-                                focusedTextColor = HighContrastWhite,
-                                unfocusedTextColor = HighContrastWhite
+                                unfocusedBorderColor = borderColor,
+                                focusedTextColor = primaryText,
+                                unfocusedTextColor = primaryText
                             ),
                             modifier = Modifier
                                 .weight(1f)
@@ -208,9 +208,9 @@ fun BikeSelectorDialog(
                             singleLine = true,
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedBorderColor = accentColor,
-                                unfocusedBorderColor = CockpitCardBorder,
-                                focusedTextColor = HighContrastWhite,
-                                unfocusedTextColor = HighContrastWhite
+                                unfocusedBorderColor = borderColor,
+                                focusedTextColor = primaryText,
+                                unfocusedTextColor = primaryText
                             ),
                             modifier = Modifier
                                 .weight(1f)
@@ -223,7 +223,7 @@ fun BikeSelectorDialog(
                         text = "Tema de Iluminación:",
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
-                        color = HighContrastWhite
+                        color = primaryText
                     )
 
                     Row(
@@ -239,8 +239,8 @@ fun BikeSelectorDialog(
                                     .clip(RoundedCornerShape(8.dp))
                                     .background(Color(android.graphics.Color.parseColor(mode.hexAccent)))
                                     .border(
-                                        width = if (isSel) 2.5.dp else 0.dp,
-                                        color = if (isSel) Color.White else Color.Transparent,
+                                        width = if (isSel) 2.5.dp else 1.dp,
+                                        color = if (isSel) primaryText else borderColor,
                                         shape = RoundedCornerShape(8.dp)
                                     )
                                     .clickable { selectedTheme = mode },
@@ -266,7 +266,7 @@ fun BikeSelectorDialog(
                     ) {
                         OutlinedButton(
                             onClick = { isAddingBike = false },
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = TextSecondary),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = secondaryText),
                             modifier = Modifier.weight(1f)
                         ) {
                             Text("Cancelar")
@@ -285,12 +285,11 @@ fun BikeSelectorDialog(
                                 .weight(1.5f)
                                 .testTag("confirm_add_bike_button")
                         ) {
-                            Text("Guardar Moto", color = Color.Black, fontWeight = FontWeight.Black)
+                            Text("Guardar Moto", color = onPrimaryColor, fontWeight = FontWeight.Black)
                         }
                     }
                 }
             } else {
-                // List of Motorcycles in Garage
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -298,7 +297,7 @@ fun BikeSelectorDialog(
                     LazyColumn(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(260.dp),
+                            .heightIn(min = 100.dp, max = 220.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         items(garageList) { bike ->
@@ -307,11 +306,11 @@ fun BikeSelectorDialog(
                             Card(
                                 shape = RoundedCornerShape(14.dp),
                                 colors = CardDefaults.cardColors(
-                                    containerColor = if (isSelected) accentColor.copy(alpha = 0.12f) else CockpitCardBg
+                                    containerColor = if (isSelected) accentColor.copy(alpha = 0.12f) else cardBg
                                 ),
                                 border = BorderStroke(
                                     width = if (isSelected) 1.5.dp else 1.dp,
-                                    color = if (isSelected) accentColor else CockpitCardBorder
+                                    color = if (isSelected) accentColor else borderColor
                                 ),
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -333,14 +332,14 @@ fun BikeSelectorDialog(
                                             modifier = Modifier
                                                 .size(44.dp)
                                                 .clip(RoundedCornerShape(10.dp))
-                                                .background(CockpitBackground)
-                                                .border(1.dp, CockpitCardBorder, RoundedCornerShape(10.dp)),
+                                                .background(subtleBg)
+                                                .border(1.dp, borderColor, RoundedCornerShape(10.dp)),
                                             contentAlignment = Alignment.Center
                                         ) {
                                             Icon(
                                                 imageVector = Icons.Default.DirectionsBike,
                                                 contentDescription = null,
-                                                tint = if (isSelected) accentColor else Color.Gray,
+                                                tint = if (isSelected) accentColor else secondaryText,
                                                 modifier = Modifier.size(26.dp)
                                             )
                                         }
@@ -353,7 +352,7 @@ fun BikeSelectorDialog(
                                                     text = bike.nickname,
                                                     fontSize = 14.sp,
                                                     fontWeight = FontWeight.Black,
-                                                    color = HighContrastWhite
+                                                    color = primaryText
                                                 )
                                                 if (isSelected) {
                                                     Spacer(modifier = Modifier.width(6.dp))
@@ -367,7 +366,7 @@ fun BikeSelectorDialog(
                                                             text = "ACTIVA",
                                                             fontSize = 8.sp,
                                                             fontWeight = FontWeight.Black,
-                                                            color = Color.Black
+                                                            color = onPrimaryColor
                                                         )
                                                     }
                                                 }
@@ -375,7 +374,7 @@ fun BikeSelectorDialog(
                                             Text(
                                                 text = "${bike.brandModel} · ${bike.plateNumber}",
                                                 fontSize = 11.sp,
-                                                color = TextSecondary
+                                                color = secondaryText
                                             )
                                             Row(verticalAlignment = Alignment.CenterVertically) {
                                                 Icon(
@@ -388,7 +387,7 @@ fun BikeSelectorDialog(
                                                 Text(
                                                     text = "${String.format("%,.1f", bike.currentOdometerKm)} km",
                                                     fontSize = 10.sp,
-                                                    color = HighContrastWhite,
+                                                    color = primaryText,
                                                     fontWeight = FontWeight.Bold
                                                 )
                                             }
@@ -422,7 +421,7 @@ fun BikeSelectorDialog(
                                                 Icon(
                                                     imageVector = Icons.Default.Delete,
                                                     contentDescription = "Eliminar de garaje",
-                                                    tint = AlertRed.copy(alpha = 0.7f),
+                                                    tint = AlertRed.copy(alpha = 0.75f),
                                                     modifier = Modifier.size(16.dp)
                                                 )
                                             }
@@ -435,17 +434,18 @@ fun BikeSelectorDialog(
 
                     Button(
                         onClick = { isAddingBike = true },
-                        colors = ButtonDefaults.buttonColors(containerColor = CockpitCardBorder),
+                        colors = ButtonDefaults.buttonColors(containerColor = subtleBg),
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .fillMaxWidth()
+                            .border(1.dp, borderColor, RoundedCornerShape(12.dp))
                             .testTag("open_add_bike_button")
                     ) {
-                        Icon(imageVector = Icons.Default.Add, contentDescription = null, tint = HighContrastWhite)
+                        Icon(imageVector = Icons.Default.Add, contentDescription = null, tint = primaryText)
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = "+ Agregar otra moto al Garaje",
-                            color = HighContrastWhite,
+                            color = primaryText,
                             fontWeight = FontWeight.Bold,
                             fontSize = 13.sp
                         )
@@ -457,10 +457,10 @@ fun BikeSelectorDialog(
         dismissButton = {
             if (!isAddingBike) {
                 TextButton(onClick = onDismiss) {
-                    Text("Cerrar", color = TextSecondary)
+                    Text("Cerrar", color = secondaryText)
                 }
             }
         },
-        containerColor = CockpitCardBg
+        containerColor = cardBg
     )
 }

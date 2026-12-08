@@ -58,10 +58,6 @@ class VoiceAssistantManager(context: Context) : TextToSpeech.OnInitListener {
                 speak("Iniciando llamada manos libres para $contactName.")
                 VoiceCommandResult.CallContact(contactName)
             }
-            normalized.contains("presión") || normalized.contains("llantas") || normalized.contains("neumático") -> {
-                speak("Revisando sensores TPMS: Neumático delantero 29.4 PSI, trasero 32.8 PSI. Presión óptima.")
-                VoiceCommandResult.CheckTpms
-            }
             normalized.contains("servicio") || normalized.contains("mantenimiento") || normalized.contains("aceite") -> {
                 speak("Alerta: Próximo cambio de aceite en 2773 kilómetros. Cadena requiere lubricación preventiva.")
                 VoiceCommandResult.CheckService
@@ -78,7 +74,7 @@ class VoiceAssistantManager(context: Context) : TextToSpeech.OnInitListener {
                 VoiceCommandResult.NextTrack
             }
             else -> {
-                speak("Comando no reconocido. Puedes decir: Emergencia, Presión de llantas, Próximo servicio o Música.")
+                speak("Comando no reconocido. Puedes decir: Emergencia, Próximo servicio, Velocidad o Música.")
                 VoiceCommandResult.Unknown(commandText)
             }
         }
@@ -97,7 +93,6 @@ class VoiceAssistantManager(context: Context) : TextToSpeech.OnInitListener {
 sealed class VoiceCommandResult {
     data object TriggerEmergency : VoiceCommandResult()
     data class CallContact(val name: String) : VoiceCommandResult()
-    data object CheckTpms : VoiceCommandResult()
     data object CheckService : VoiceCommandResult()
     data object CheckSpeed : VoiceCommandResult()
     data object ToggleMusic : VoiceCommandResult()

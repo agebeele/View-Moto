@@ -15,8 +15,6 @@ import com.example.model.MediaPlaybackState
 import com.example.model.MotoProfile
 import com.example.model.ServiceCategory
 import com.example.model.ServiceRecord
-import com.example.model.TireStatus
-import com.example.model.TpmsData
 import com.example.model.TripRecord
 import com.example.model.VisualThemeMode
 import com.example.service.ImageVectorizationProcessor
@@ -54,7 +52,6 @@ class MotoDashboardViewModel(application: Application) : AndroidViewModel(applic
     // Data streams from repository
     val profile: StateFlow<MotoProfile> = repository.profile
     val garage: StateFlow<List<MotoProfile>> = repository.garage
-    val tpms: StateFlow<TpmsData> = repository.tpms
     val activeTrip = repository.activeTrip
     val tripHistory: StateFlow<List<TripRecord>> = repository.tripHistory
     val componentIntervals: StateFlow<List<ComponentInterval>> = repository.componentIntervals
@@ -195,7 +192,7 @@ class MotoDashboardViewModel(application: Application) : AndroidViewModel(applic
         repository.toggleRide(nextRiding)
 
         if (nextRiding) {
-            voiceAssistant.speak("Modo de conducción iniciado. ¡Buen viaje! Monitoreo de velocidad y presión activado.")
+            voiceAssistant.speak("Modo de conducción iniciado. ¡Buen viaje! Monitoreo de velocidad activado.")
             startRideSimulation()
         } else {
             voiceAssistant.speak("Viaje finalizado. Resumen de telemetría guardado en el historial.")
@@ -237,9 +234,6 @@ class MotoDashboardViewModel(application: Application) : AndroidViewModel(applic
             }
             is VoiceCommandResult.CallContact -> {
                 _showEmergencyDialog.value = true
-            }
-            is VoiceCommandResult.CheckTpms -> {
-                // Done via speech
             }
             is VoiceCommandResult.CheckService -> {
                 selectTab(2) // Go to Taller
@@ -350,9 +344,8 @@ class MotoDashboardViewModel(application: Application) : AndroidViewModel(applic
             brandModel = brandModel.ifBlank { "MOTO" },
             plateNumber = plateNumber.ifBlank { "MEX001" },
             currentOdometerKm = odometerKm,
-            targetTirePressureFrontPsi = 29.0,
-            targetTirePressureRearPsi = 33.0,
             themeMode = themeMode,
+            isDarkMode = themeMode != VisualThemeMode.SOLAR_DAY,
             graphicStyle = BikeGraphicStyle.TRANSPARENT_STUDIO_PNG
         )
         repository.addMotorcycle(newMoto, makeActive = true)
@@ -401,17 +394,6 @@ class MotoDashboardViewModel(application: Application) : AndroidViewModel(applic
 
     fun deleteEmergencyContact(contactId: String) {
         repository.deleteEmergencyContact(contactId)
-    }
-
-    fun triggerSimulatedTpmsWarning() {
-        // Drops rear tire to 23 PSI to demonstrate voice alert and push notification
-        repository.updateTpmsPressure(28.9, 23.2)
-        voiceAssistant.speak("¡Advertencia crítica! Presión de neumático trasero ha caído a 23 PSI. Reduzca la velocidad.")
-        notificationHelper.sendTpmsWarning("Neumático Trasero", 23.2)
-    }
-
-    fun resetTpmsToNormal() {
-        repository.updateTpmsPressure(29.4, 32.8)
     }
 
     fun updateOdometer(newKm: Double) {
@@ -472,7 +454,27 @@ class MotoDashboardViewModel(application: Application) : AndroidViewModel(applic
     }
 
     fun updateTheme(themeMode: VisualThemeMode) {
-        repository.updateProfile { it.copy(themeMode = themeMode) }
+        repository.updateProfile {
+            it.copy(
+                themeMode = themeMode,
+                isDarkMode = themeMode != VisualThemeMode.SOLAR_DAY
+            )
+        }
+    }
+
+    fun toggleDarkMode() {
+        repository.updateProfile { current ->
+            val nextDark = !current.isDarkMode
+            val nextTheme = if (nextDark && current.themeMode == VisualThemeMode.SOLAR_DAY) {
+                VisualThemeMode.CYBER_CYAN
+            } else {
+                current.themeMode
+            }
+            current.copy(
+                isDarkMode = nextDark,
+                themeMode = nextTheme
+            )
+        }
     }
 
     fun updateBikeDetails(nickname: String, model: String, graphicStyle: BikeGraphicStyle) {

@@ -18,8 +18,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Mic
@@ -45,9 +47,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.ui.theme.CockpitCardBg
-import com.example.ui.theme.CockpitCardBorder
-import com.example.ui.theme.HighContrastWhite
 
 @Composable
 fun VoiceCommandDialog(
@@ -58,6 +57,12 @@ fun VoiceCommandDialog(
     modifier: Modifier = Modifier
 ) {
     var manualCommandText by remember { mutableStateOf("") }
+
+    val cardBg = MaterialTheme.colorScheme.surfaceVariant
+    val subtleBg = MaterialTheme.colorScheme.surfaceContainerHighest
+    val borderColor = MaterialTheme.colorScheme.outlineVariant
+    val primaryText = MaterialTheme.colorScheme.onSurface
+    val secondaryText = MaterialTheme.colorScheme.onSurfaceVariant
 
     val infiniteTransition = rememberInfiniteTransition(label = "pulse_mic")
     val pulseScale by infiniteTransition.animateFloat(
@@ -71,7 +76,6 @@ fun VoiceCommandDialog(
     )
 
     val sampleVoiceCommands = listOf(
-        "¿Presión de llantas?",
         "Llamar a Emergencias",
         "Próximo servicio",
         "Pausar música",
@@ -93,7 +97,7 @@ fun VoiceCommandDialog(
                     text = "ASISTENTE MANOS LIBRES",
                     fontWeight = FontWeight.Black,
                     fontSize = 17.sp,
-                    color = HighContrastWhite,
+                    color = primaryText,
                     letterSpacing = 1.sp
                 )
             }
@@ -101,13 +105,14 @@ fun VoiceCommandDialog(
         text = {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
             ) {
-                // Pulsing Mic Indicator
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .size((70 * pulseScale).dp)
+                        .size((66 * pulseScale).dp)
                         .clip(CircleShape)
                         .background(accentColor.copy(alpha = 0.2f))
                         .border(2.dp, accentColor, CircleShape)
@@ -116,17 +121,17 @@ fun VoiceCommandDialog(
                         imageVector = Icons.Default.Mic,
                         contentDescription = "Escuchando",
                         tint = accentColor,
-                        modifier = Modifier.size(34.dp)
+                        modifier = Modifier.size(32.dp)
                     )
                 }
 
-                Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(12.dp))
 
                 Text(
                     text = "Escuchando comando de voz...",
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold,
-                    color = HighContrastWhite
+                    color = primaryText
                 )
 
                 Spacer(modifier = Modifier.height(4.dp))
@@ -134,30 +139,29 @@ fun VoiceCommandDialog(
                 Text(
                     text = lastFeedback,
                     fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = secondaryText
                 )
 
-                Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(12.dp))
 
                 Text(
                     text = "O toca un comando rápido para probar:",
                     fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = Color.LightGray,
+                    color = secondaryText,
                     modifier = Modifier.align(Alignment.Start)
                 )
 
                 Spacer(modifier = Modifier.height(8.dp))
 
-                // Quick Command Chips
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     sampleVoiceCommands.forEach { cmd ->
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(10.dp))
-                                .background(Color(0xFF161822))
-                                .border(1.dp, CockpitCardBorder, RoundedCornerShape(10.dp))
+                                .background(subtleBg)
+                                .border(1.dp, borderColor, RoundedCornerShape(10.dp))
                                 .clickable { onExecuteCommand(cmd) }
                                 .padding(horizontal = 12.dp, vertical = 8.dp)
                                 .testTag("voice_chip_${cmd.take(10)}")
@@ -172,13 +176,12 @@ fun VoiceCommandDialog(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(12.dp))
 
-                // Custom Command Input
                 OutlinedTextField(
                     value = manualCommandText,
                     onValueChange = { manualCommandText = it },
-                    placeholder = { Text("Escribe un comando...", color = Color.Gray, fontSize = 12.sp) },
+                    placeholder = { Text("Escribe un comando...", color = secondaryText, fontSize = 12.sp) },
                     trailingIcon = {
                         IconButton(onClick = {
                             if (manualCommandText.isNotBlank()) {
@@ -191,10 +194,10 @@ fun VoiceCommandDialog(
                     },
                     shape = RoundedCornerShape(12.dp),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = HighContrastWhite,
-                        unfocusedTextColor = HighContrastWhite,
+                        focusedTextColor = primaryText,
+                        unfocusedTextColor = primaryText,
                         focusedBorderColor = accentColor,
-                        unfocusedBorderColor = CockpitCardBorder
+                        unfocusedBorderColor = borderColor
                     ),
                     modifier = Modifier.fillMaxWidth().testTag("manual_voice_input")
                 )
@@ -203,10 +206,10 @@ fun VoiceCommandDialog(
         confirmButton = {},
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Cerrar", color = Color.Gray)
+                Text("Cerrar", color = secondaryText)
             }
         },
-        containerColor = CockpitCardBg,
+        containerColor = cardBg,
         modifier = modifier
     )
 }

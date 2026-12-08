@@ -2,14 +2,14 @@ package com.example.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// MotoDash High Contrast Cockpit Colors
+// MotoDash High Contrast Cockpit Colors (Dark Mode defaults)
 val CockpitBackground = Color(0xFF090A0E)
 val CockpitSurface = Color(0xFF13141C)
 val CockpitCardBg = Color(0xFF1C1D26)
 val CockpitCardBorder = Color(0xFF2E2F3E)
 
 // Vibrant High-Contrast Accents
-val NeonMagenta = Color(0xFFFF007F)      // Primary in user screenshot
+val NeonMagenta = Color(0xFFFF007F)
 val NeonMagentaDark = Color(0xFFD8006C)
 val NeonMagentaLight = Color(0xFFFF409F)
 
@@ -32,8 +32,11 @@ val HighContrastGray = Color(0xFF9E9EA8)
 val TextSecondary = Color(0xFF9E9EA8)
 val MutedText = Color(0xFF6B6C7E)
 
-// Solar Day Mode (Intense direct sunlight on handlebars)
-val SolarDayBackground = Color(0xFFF4F5FA)
+// Daylight / Light Mode Colors (High contrast readability outdoors)
+val SolarDayBackground = Color(0xFFF3F5FA)
 val SolarDaySurface = Color(0xFFFFFFFF)
-val SolarDayText = Color(0xFF000000)
-val SolarDayCard = Color(0xFFE5E7EB)
+val SolarDayCard = Color(0xFFFFFFFF)
+val SolarDaySubtleSurface = Color(0xFFE7ECF5)
+val SolarDayBorder = Color(0xFFD0D7E5)
+val SolarDayText = Color(0xFF0F141F)
+val SolarDaySecondaryText = Color(0xFF525D73)

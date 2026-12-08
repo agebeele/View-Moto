@@ -21,7 +21,11 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
@@ -35,7 +39,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import com.example.ui.components.CarPlayNavBar
+import com.example.ui.components.CarPlayNavRail
 import com.example.ui.screens.BikeCustomizationScreen
 import com.example.ui.screens.BikeSelectorDialog
 import com.example.ui.screens.CockpitScreen
@@ -45,7 +51,6 @@ import com.example.ui.screens.MaintenanceScreen
 import com.example.ui.screens.SpotifyScreen
 import com.example.ui.screens.TripsScreen
 import com.example.ui.screens.VoiceCommandDialog
-import com.example.ui.theme.CockpitBackground
 import com.example.ui.theme.MotoDashTheme
 import com.example.ui.viewmodel.MotoDashboardViewModel
 
@@ -66,7 +71,10 @@ class MainActivity : ComponentActivity() {
         setContent {
             val profile by viewModel.profile.collectAsState()
 
-            MotoDashTheme(themeMode = profile.themeMode) {
+            MotoDashTheme(
+                themeMode = profile.themeMode,
+                isDarkMode = profile.isDarkMode
+            ) {
                 MainAppContent(viewModel = viewModel)
             }
         }
@@ -93,7 +101,6 @@ fun MainAppContent(viewModel: MotoDashboardViewModel) {
     val profile by viewModel.profile.collectAsState()
     val garage by viewModel.garage.collectAsState()
     val showBikeSelectorDialog by viewModel.showBikeSelectorDialog.collectAsState()
-    val tpmsData by viewModel.tpms.collectAsState()
     val activeTrip by viewModel.activeTrip.collectAsState()
     val tripHistory by viewModel.tripHistory.collectAsState()
     val componentIntervals by viewModel.componentIntervals.collectAsState()
@@ -148,7 +155,6 @@ fun MainAppContent(viewModel: MotoDashboardViewModel) {
     BackHandler(enabled = rideExitGuardEnabled) {
         val now = System.currentTimeMillis()
         if (now - lastRideBackPressMs < 2000L) {
-            // Allow exit on second consecutive back gesture within 2 seconds
             (context as? ComponentActivity)?.moveTaskToBack(true)
         } else {
             lastRideBackPressMs = now
@@ -156,117 +162,152 @@ fun MainAppContent(viewModel: MotoDashboardViewModel) {
         }
     }
 
-    Scaffold(
-        containerColor = CockpitBackground,
-        bottomBar = {
-            if (!showSpotifyScreen) {
-                CarPlayNavBar(
-                    selectedTab = selectedTab,
-                    onTabSelected = {
-                        viewModel.setSpotifyScreenVisible(false)
-                        viewModel.selectTab(it)
-                    },
-                    accentColor = accentColor
-                )
-            }
-        },
-        modifier = Modifier.fillMaxSize()
-    ) { innerPadding ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(bottom = innerPadding.calculateBottomPadding())
-        ) {
-            Crossfade(
-                targetState = selectedTab,
-                animationSpec = tween(durationMillis = 180),
-                label = "main_tab_crossfade"
-            ) { tab ->
-                when (tab) {
-                    0 -> CockpitScreen(
-                        profile = profile,
-                        tpmsData = tpmsData,
-                        activeTrip = activeTrip,
-                        mediaState = mediaState,
-                        customBikeBitmap = customBikeBitmap,
-                        onToggleRide = { viewModel.toggleRide() },
-                        onVoiceClick = { viewModel.setVoiceDialogVisible(true) },
-                        onEmergencyClick = { viewModel.setEmergencyDialogVisible(true) },
-                        onToggleMedia = { viewModel.toggleMedia() },
-                        onNextTrack = { viewModel.nextMediaTrack() },
-                        onSimulateTpmsWarning = { viewModel.triggerSimulatedTpmsWarning() },
-                        onResetTpms = { viewModel.resetTpmsToNormal() },
-                        onOpenSpotify = { viewModel.setSpotifyScreenVisible(true) },
-                        onOpenBikeSelector = { viewModel.setBikeSelectorVisible(true) }
-                    )
-                    1 -> TripsScreen(
-                        tripHistory = tripHistory
-                    )
-                    2 -> MaintenanceScreen(
-                        profile = profile,
-                        componentIntervals = componentIntervals,
-                        services = filteredServices,
-                        searchQuery = searchQuery,
-                        selectedCategory = selectedCategory,
-                        pdfSuccessToast = pdfSuccessToast,
-                        onSearchQueryChange = { viewModel.setSearchQuery(it) },
-                        onCategorySelect = { viewModel.setServiceCategory(it) },
-                        onUpdateOdometer = { viewModel.updateOdometer(it) },
-                        onAddService = { title, cat, cost, notes -> viewModel.addNewService(title, cat, cost, notes) },
-                        onExportPdf = { viewModel.exportMaintenancePdfReport() },
-                        onSendUrgentPushAlert = { viewModel.sendUrgentMaintenancePushNotification() },
-                        onClearPdfToast = { viewModel.clearPdfToast() }
-                    )
-                    3 -> FuelScreen(
-                        fuelStats = fuelStats,
-                        fuelHistory = fuelHistory,
-                        onAddFuelEntry = { liters, cost -> viewModel.addNewFuelEntry(liters, cost) },
-                        onUpdateEstimatedEfficiency = { viewModel.updateEstimatedEfficiency(it) },
-                        onUpdateFuelEntry = { viewModel.updateFuelEntry(it) },
-                        onDeleteFuelEntry = { viewModel.deleteFuelEntry(it) }
-                    )
-                    4 -> BikeCustomizationScreen(
-                        profile = profile,
-                        emergencyContacts = emergencyContacts,
-                        customBikeBitmap = customBikeBitmap,
-                        garageList = garage,
-                        imageProcessor = viewModel.imageProcessor,
-                        onThemeSelect = { viewModel.updateTheme(it) },
-                        onUpdateBikeDetails = { nick, model, style -> viewModel.updateBikeDetails(nick, model, style) },
-                        onProcessCustomImage = { uri, style -> viewModel.processCustomMotorcycleImage(uri, style) },
-                        onSaveCutoutBitmap = { viewModel.saveProcessedCutoutBitmap(it) },
-                        onOpenBikeSelector = { viewModel.setBikeSelectorVisible(true) },
-                        onExportPdf = { viewModel.exportMaintenancePdfReport() },
-                        onOpenEmergencyDialog = { viewModel.setEmergencyDialogVisible(true) },
-                        onOpenSpotify = { viewModel.setSpotifyScreenVisible(true) }
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+    ) {
+        val isLandscape = maxWidth > maxHeight && maxWidth >= 560.dp
+
+        val mainContent: @Composable (Modifier) -> Unit = { contentModifier ->
+            Box(modifier = contentModifier) {
+                Crossfade(
+                    targetState = selectedTab,
+                    animationSpec = tween(durationMillis = 180),
+                    label = "main_tab_crossfade"
+                ) { tab ->
+                    when (tab) {
+                        0 -> CockpitScreen(
+                            profile = profile,
+                            activeTrip = activeTrip,
+                            latestTrip = tripHistory.firstOrNull(),
+                            mediaState = mediaState,
+                            customBikeBitmap = customBikeBitmap,
+                            onToggleRide = { viewModel.toggleRide() },
+                            onVoiceClick = { viewModel.setVoiceDialogVisible(true) },
+                            onEmergencyClick = { viewModel.setEmergencyDialogVisible(true) },
+                            onToggleMedia = { viewModel.toggleMedia() },
+                            onNextTrack = { viewModel.nextMediaTrack() },
+                            onOpenSpotify = { viewModel.setSpotifyScreenVisible(true) },
+                            onOpenBikeSelector = { viewModel.setBikeSelectorVisible(true) },
+                            onToggleThemeMode = { viewModel.toggleDarkMode() }
+                        )
+                        1 -> TripsScreen(
+                            tripHistory = tripHistory
+                        )
+                        2 -> MaintenanceScreen(
+                            profile = profile,
+                            componentIntervals = componentIntervals,
+                            services = filteredServices,
+                            searchQuery = searchQuery,
+                            selectedCategory = selectedCategory,
+                            pdfSuccessToast = pdfSuccessToast,
+                            onSearchQueryChange = { viewModel.setSearchQuery(it) },
+                            onCategorySelect = { viewModel.setServiceCategory(it) },
+                            onUpdateOdometer = { viewModel.updateOdometer(it) },
+                            onAddService = { title, cat, cost, notes -> viewModel.addNewService(title, cat, cost, notes) },
+                            onExportPdf = { viewModel.exportMaintenancePdfReport() },
+                            onSendUrgentPushAlert = { viewModel.sendUrgentMaintenancePushNotification() },
+                            onClearPdfToast = { viewModel.clearPdfToast() }
+                        )
+                        3 -> FuelScreen(
+                            profile = profile,
+                            fuelStats = fuelStats,
+                            fuelHistory = fuelHistory,
+                            onAddFuelEntry = { liters, cost -> viewModel.addNewFuelEntry(liters, cost) },
+                            onUpdateEstimatedEfficiency = { viewModel.updateEstimatedEfficiency(it) },
+                            onUpdateFuelEntry = { viewModel.updateFuelEntry(it) },
+                            onDeleteFuelEntry = { viewModel.deleteFuelEntry(it) }
+                        )
+                        4 -> BikeCustomizationScreen(
+                            profile = profile,
+                            emergencyContacts = emergencyContacts,
+                            customBikeBitmap = customBikeBitmap,
+                            garageList = garage,
+                            imageProcessor = viewModel.imageProcessor,
+                            onThemeSelect = { viewModel.updateTheme(it) },
+                            onToggleDarkMode = { viewModel.toggleDarkMode() },
+                            onUpdateBikeDetails = { nick, model, style -> viewModel.updateBikeDetails(nick, model, style) },
+                            onProcessCustomImage = { uri, style -> viewModel.processCustomMotorcycleImage(uri, style) },
+                            onSaveCutoutBitmap = { viewModel.saveProcessedCutoutBitmap(it) },
+                            onOpenBikeSelector = { viewModel.setBikeSelectorVisible(true) },
+                            onExportPdf = { viewModel.exportMaintenancePdfReport() },
+                            onOpenEmergencyDialog = { viewModel.setEmergencyDialogVisible(true) },
+                            onOpenSpotify = { viewModel.setSpotifyScreenVisible(true) }
+                        )
+                    }
+                }
+
+                // Spotify Screen Overlay with Slide Back Transition
+                AnimatedVisibility(
+                    visible = showSpotifyScreen,
+                    enter = slideInHorizontally { it / 2 } + fadeIn(),
+                    exit = slideOutHorizontally { it / 2 } + fadeOut()
+                ) {
+                    SpotifyScreen(
+                        playbackState = spotifyPlaybackState,
+                        likedTracks = spotifyLikedTracks,
+                        currentUser = spotifyCurrentUser,
+                        accounts = spotifyAccounts,
+                        onPlayTrack = { viewModel.playSpotifyTrack(it) },
+                        onTogglePlayPause = { viewModel.toggleSpotifyPlayPause() },
+                        onNextTrack = { viewModel.nextSpotifyTrack() },
+                        onPreviousTrack = { viewModel.previousSpotifyTrack() },
+                        onSeek = { viewModel.seekSpotifyFraction(it) },
+                        onToggleLike = { viewModel.toggleSpotifyLike(it) },
+                        onToggleShuffle = { viewModel.toggleSpotifyShuffle() },
+                        onToggleRepeat = { viewModel.toggleSpotifyRepeat() },
+                        onSwitchAccount = { viewModel.switchSpotifyAccount(it) },
+                        onLogin = { user, plan -> viewModel.loginSpotify(user, plan) },
+                        onLoginWithWeb = { viewModel.openSpotifyLoginInBrowser() },
+                        onLogout = { viewModel.logoutSpotify() },
+                        onBack = { viewModel.setSpotifyScreenVisible(false) }
                     )
                 }
             }
+        }
 
-            // Spotify Screen Overlay with Slide Back Transition
-            AnimatedVisibility(
-                visible = showSpotifyScreen,
-                enter = slideInHorizontally { it / 2 } + fadeIn(),
-                exit = slideOutHorizontally { it / 2 } + fadeOut()
-            ) {
-                SpotifyScreen(
-                    playbackState = spotifyPlaybackState,
-                    likedTracks = spotifyLikedTracks,
-                    currentUser = spotifyCurrentUser,
-                    accounts = spotifyAccounts,
-                    onPlayTrack = { viewModel.playSpotifyTrack(it) },
-                    onTogglePlayPause = { viewModel.toggleSpotifyPlayPause() },
-                    onNextTrack = { viewModel.nextSpotifyTrack() },
-                    onPreviousTrack = { viewModel.previousSpotifyTrack() },
-                    onSeek = { viewModel.seekSpotifyFraction(it) },
-                    onToggleLike = { viewModel.toggleSpotifyLike(it) },
-                    onToggleShuffle = { viewModel.toggleSpotifyShuffle() },
-                    onToggleRepeat = { viewModel.toggleSpotifyRepeat() },
-                    onSwitchAccount = { viewModel.switchSpotifyAccount(it) },
-                    onLogin = { user, plan -> viewModel.loginSpotify(user, plan) },
-                    onLoginWithWeb = { viewModel.openSpotifyLoginInBrowser() },
-                    onLogout = { viewModel.logoutSpotify() },
-                    onBack = { viewModel.setSpotifyScreenVisible(false) }
+        if (isLandscape) {
+            // Landscape CarPlay Shell: Fullscreen Main Content + Right Side Vertical Navigation Rail
+            Row(modifier = Modifier.fillMaxSize()) {
+                mainContent(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                )
+                if (!showSpotifyScreen) {
+                    CarPlayNavRail(
+                        selectedTab = selectedTab,
+                        onTabSelected = {
+                            viewModel.setSpotifyScreenVisible(false)
+                            viewModel.selectTab(it)
+                        },
+                        accentColor = accentColor
+                    )
+                }
+            }
+        } else {
+            // Portrait Shell: Scaffold with Bottom CarPlay Navigation Bar
+            Scaffold(
+                containerColor = MaterialTheme.colorScheme.background,
+                bottomBar = {
+                    if (!showSpotifyScreen) {
+                        CarPlayNavBar(
+                            selectedTab = selectedTab,
+                            onTabSelected = {
+                                viewModel.setSpotifyScreenVisible(false)
+                                viewModel.selectTab(it)
+                            },
+                            accentColor = accentColor
+                        )
+                    }
+                },
+                modifier = Modifier.fillMaxSize()
+            ) { innerPadding ->
+                mainContent(
+                    Modifier
+                        .fillMaxSize()
+                        .padding(bottom = innerPadding.calculateBottomPadding())
                 )
             }
         }

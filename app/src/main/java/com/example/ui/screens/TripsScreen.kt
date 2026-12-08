@@ -13,9 +13,11 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -25,17 +27,15 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForwardIos
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material.icons.filled.Map
-import androidx.compose.material.icons.filled.Timeline
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -50,7 +50,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -62,11 +61,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.model.TripRecord
 import com.example.ui.components.LiveRouteMap
-import com.example.ui.theme.CockpitCardBg
-import com.example.ui.theme.CockpitCardBorder
-import com.example.ui.theme.HighContrastWhite
 import com.example.ui.theme.SafeGreen
-import com.example.ui.theme.TextSecondary
 import java.util.Locale
 
 @Composable
@@ -77,36 +72,92 @@ fun TripsScreen(
     var selectedTrip by remember { mutableStateOf<TripRecord?>(null) }
     val accentColor = MaterialTheme.colorScheme.primary
 
-    // Back gesture returns from TripDetailView to TripListView instead of leaving the tab/app
-    BackHandler(enabled = selectedTrip != null) {
-        selectedTrip = null
-    }
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+    ) {
+        val isLandscape = maxWidth > maxHeight && maxWidth >= 560.dp
 
-    AnimatedContent(
-        targetState = selectedTrip,
-        transitionSpec = {
-            if (targetState != null) {
-                (slideInHorizontally { it / 3 } + fadeIn()) togetherWith (slideOutHorizontally { -it / 4 } + fadeOut())
-            } else {
-                (slideInHorizontally { -it / 3 } + fadeIn()) togetherWith (slideOutHorizontally { it / 4 } + fadeOut())
+        if (isLandscape) {
+            // Canonical List-Detail Landscape Layout
+            val activeDetailTrip = selectedTrip ?: tripHistory.firstOrNull()
+            BackHandler(enabled = selectedTrip != null) {
+                selectedTrip = null
             }
-        },
-        label = "trips_navigation_transition"
-    ) { currentTrip ->
-        if (currentTrip != null) {
-            TripDetailView(
-                trip = currentTrip,
-                onBack = { selectedTrip = null },
-                accentColor = accentColor,
-                modifier = modifier
-            )
+
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                TripListView(
+                    trips = tripHistory,
+                    selectedTripId = activeDetailTrip?.id,
+                    onSelectTrip = { selectedTrip = it },
+                    accentColor = accentColor,
+                    isLandscapePane = true,
+                    modifier = Modifier
+                        .weight(0.40f)
+                        .fillMaxHeight()
+                )
+
+                if (activeDetailTrip != null) {
+                    TripDetailView(
+                        trip = activeDetailTrip,
+                        onBack = { selectedTrip = null },
+                        accentColor = accentColor,
+                        showBackArrow = false,
+                        modifier = Modifier
+                            .weight(0.60f)
+                            .fillMaxHeight()
+                    )
+                }
+            }
         } else {
-            TripListView(
-                trips = tripHistory,
-                onSelectTrip = { selectedTrip = it },
-                accentColor = accentColor,
-                modifier = modifier
-            )
+            // Portrait: Animated List <-> Detail Transition
+            BackHandler(enabled = selectedTrip != null) {
+                selectedTrip = null
+            }
+
+            AnimatedContent(
+                targetState = selectedTrip,
+                transitionSpec = {
+                    if (targetState != null) {
+                        (slideInHorizontally { it / 3 } + fadeIn()) togetherWith (slideOutHorizontally { -it / 4 } + fadeOut())
+                    } else {
+                        (slideInHorizontally { -it / 3 } + fadeIn()) togetherWith (slideOutHorizontally { it / 4 } + fadeOut())
+                    }
+                },
+                label = "trips_navigation_transition"
+            ) { currentTrip ->
+                if (currentTrip != null) {
+                    TripDetailView(
+                        trip = currentTrip,
+                        onBack = { selectedTrip = null },
+                        accentColor = accentColor,
+                        showBackArrow = true,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .statusBarsPadding()
+                            .padding(horizontal = 16.dp, vertical = 8.dp)
+                    )
+                } else {
+                    TripListView(
+                        trips = tripHistory,
+                        selectedTripId = null,
+                        onSelectTrip = { selectedTrip = it },
+                        accentColor = accentColor,
+                        isLandscapePane = false,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .statusBarsPadding()
+                            .padding(horizontal = 16.dp, vertical = 8.dp)
+                    )
+                }
+            }
         }
     }
 }
@@ -114,34 +165,33 @@ fun TripsScreen(
 @Composable
 fun TripListView(
     trips: List<TripRecord>,
+    selectedTripId: String? = null,
     onSelectTrip: (TripRecord) -> Unit,
     accentColor: Color,
+    isLandscapePane: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     Column(
-        modifier = modifier
-            .fillMaxSize()
-            .statusBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 8.dp)
-            .testTag("trips_list_screen")
+        modifier = modifier.testTag("trips_list_screen")
     ) {
         Text(
             text = "Mis recorridos",
-            fontSize = 28.sp,
+            fontSize = if (isLandscapePane) 22.sp else 28.sp,
             fontWeight = FontWeight.Black,
-            color = HighContrastWhite,
+            color = MaterialTheme.colorScheme.onBackground,
             letterSpacing = (-0.5).sp
         )
 
-        Spacer(modifier = Modifier.height(14.dp))
+        Spacer(modifier = Modifier.height(10.dp))
 
         LazyColumn(
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier.fillMaxSize()
         ) {
             items(trips) { trip ->
                 TripCardItem(
                     trip = trip,
+                    isSelected = selectedTripId == trip.id,
                     accentColor = accentColor,
                     onClick = { onSelectTrip(trip) }
                 )
@@ -153,19 +203,25 @@ fun TripListView(
 @Composable
 fun TripCardItem(
     trip: TripRecord,
+    isSelected: Boolean = false,
     accentColor: Color,
     onClick: () -> Unit
 ) {
+    val cardBg = MaterialTheme.colorScheme.surfaceVariant
+    val borderColor = if (isSelected) accentColor else MaterialTheme.colorScheme.outlineVariant
+    val textPrimary = MaterialTheme.colorScheme.onBackground
+    val textSecondary = MaterialTheme.colorScheme.onSurfaceVariant
+
     Card(
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = CockpitCardBg),
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = cardBg),
         modifier = Modifier
             .fillMaxWidth()
-            .border(1.dp, CockpitCardBorder, RoundedCornerShape(20.dp))
+            .border(if (isSelected) 1.5.dp else 1.dp, borderColor, RoundedCornerShape(18.dp))
             .clickable { onClick() }
             .testTag("trip_card_${trip.id}")
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
+        Column(modifier = Modifier.padding(14.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -173,9 +229,9 @@ fun TripCardItem(
             ) {
                 Text(
                     text = trip.dateDisplay,
-                    fontSize = 18.sp,
+                    fontSize = 16.sp,
                     fontWeight = FontWeight.Black,
-                    color = HighContrastWhite
+                    color = textPrimary
                 )
 
                 Row(
@@ -184,7 +240,7 @@ fun TripCardItem(
                 ) {
                     Text(
                         text = "Ver mapa",
-                        fontSize = 13.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         color = accentColor
                     )
@@ -198,38 +254,29 @@ fun TripCardItem(
                 }
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(6.dp))
 
             Text(
                 text = "Distancia: ${String.format("%.2f", trip.distanceKm)} km",
-                fontSize = 16.sp,
+                fontSize = 15.sp,
                 fontWeight = FontWeight.Bold,
-                color = HighContrastWhite
+                color = textPrimary
             )
 
-            Spacer(modifier = Modifier.height(4.dp))
+            Spacer(modifier = Modifier.height(3.dp))
 
             Text(
                 text = "Pico: ${trip.peakSpeedKmh} km/h  ·  Promedio: ${trip.avgSpeedKmh} km/h",
-                fontSize = 13.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                fontSize = 12.sp,
+                color = textSecondary
             )
 
             Spacer(modifier = Modifier.height(2.dp))
 
             Text(
                 text = "En movimiento: ${trip.movingTimeText}  ·  Puntos GPS: ${trip.gpsPointsCount}",
-                fontSize = 12.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            Text(
-                text = "Ocultar viaje",
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = accentColor
+                fontSize = 11.sp,
+                color = textSecondary
             )
         }
     }
@@ -240,67 +287,72 @@ fun TripDetailView(
     trip: TripRecord,
     onBack: () -> Unit,
     accentColor: Color,
+    showBackArrow: Boolean = true,
     modifier: Modifier = Modifier
 ) {
+    val cardBg = MaterialTheme.colorScheme.surfaceVariant
+    val surfaceBg = MaterialTheme.colorScheme.surface
+    val borderColor = MaterialTheme.colorScheme.outlineVariant
+    val textPrimary = MaterialTheme.colorScheme.onBackground
+    val textSecondary = MaterialTheme.colorScheme.onSurfaceVariant
+
+    var isMapFullscreen by remember { mutableStateOf(false) }
+
+    BackHandler(enabled = isMapFullscreen) {
+        isMapFullscreen = false
+    }
+
+    val routePoints = trip.routePoints
+    val centerLat = if (routePoints.isNotEmpty()) routePoints[routePoints.size / 2].latitude else (trip.startLat + trip.endLat) / 2.0
+    val centerLon = if (routePoints.isNotEmpty()) routePoints[routePoints.size / 2].longitude else (trip.startLon + trip.endLon) / 2.0
+
     Column(
         modifier = modifier
-            .fillMaxSize()
-            .statusBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 8.dp)
-            .testTag("trip_detail_view")
+            .verticalScroll(rememberScrollState())
+            .testTag("trip_detail_view"),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.fillMaxWidth()
         ) {
-            IconButton(onClick = onBack) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "Regresar",
-                    tint = HighContrastWhite
-                )
+            if (showBackArrow) {
+                IconButton(onClick = onBack) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "Regresar",
+                        tint = textPrimary
+                    )
+                }
+                Spacer(modifier = Modifier.width(6.dp))
             }
-            Spacer(modifier = Modifier.width(8.dp))
             Column {
                 Text(
                     text = "Detalle del Viaje",
                     fontSize = 20.sp,
                     fontWeight = FontWeight.Black,
-                    color = HighContrastWhite
+                    color = textPrimary
                 )
                 Text(
-                    text = trip.dateDisplay,
+                    text = "${trip.dateDisplay} · ${trip.startLocationName} → ${trip.endLocationName}",
                     fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = textSecondary
                 )
             }
         }
 
-        Spacer(modifier = Modifier.height(12.dp))
-
-        var isMapFullscreen by remember { mutableStateOf(false) }
-
-        BackHandler(enabled = isMapFullscreen) {
-            isMapFullscreen = false
-        }
-
-        // Real interactive map using MotoSpeed MapTileManager & LiveRouteMap
-        val routePoints = trip.routePoints
-        val centerLat = if (routePoints.isNotEmpty()) routePoints[routePoints.size / 2].latitude else (trip.startLat + trip.endLat) / 2.0
-        val centerLon = if (routePoints.isNotEmpty()) routePoints[routePoints.size / 2].longitude else (trip.startLon + trip.endLon) / 2.0
-
         Card(
             shape = RoundedCornerShape(18.dp),
-            colors = CardDefaults.cardColors(containerColor = CockpitCardBg),
+            colors = CardDefaults.cardColors(containerColor = cardBg),
             modifier = Modifier
                 .fillMaxWidth()
-                .border(1.dp, CockpitCardBorder, RoundedCornerShape(18.dp))
+                .border(1.dp, borderColor, RoundedCornerShape(18.dp))
         ) {
             Column {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                        .padding(horizontal = 14.dp, vertical = 6.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -325,14 +377,14 @@ fun TripDetailView(
                         Icon(
                             imageVector = if (isMapFullscreen) Icons.Default.FullscreenExit else Icons.Default.Fullscreen,
                             contentDescription = null,
-                            tint = HighContrastWhite,
+                            tint = textPrimary,
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
                             text = if (isMapFullscreen) "Reducir" else "Pantalla Completa",
                             fontSize = 11.sp,
-                            color = HighContrastWhite
+                            color = textPrimary
                         )
                     }
                 }
@@ -348,14 +400,13 @@ fun TripDetailView(
                     isInteractive = true,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(if (isMapFullscreen) 440.dp else 220.dp)
+                        .height(if (isMapFullscreen) 360.dp else 220.dp)
                 )
 
-                // Route summary info bar under the map
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(Color(0xFF13141C))
+                        .background(surfaceBg)
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
@@ -370,7 +421,7 @@ fun TripDetailView(
                         Text(
                             text = "(${String.format(Locale.US, "%.4f, %.4f", trip.startLat, trip.startLon)})",
                             fontSize = 9.sp,
-                            color = TextSecondary
+                            color = textSecondary
                         )
                     }
 
@@ -384,22 +435,20 @@ fun TripDetailView(
                         Text(
                             text = "(${String.format(Locale.US, "%.4f, %.4f", trip.endLat, trip.endLon)})",
                             fontSize = 9.sp,
-                            color = TextSecondary
+                            color = textSecondary
                         )
                     }
                 }
             }
         }
 
-        Spacer(modifier = Modifier.height(14.dp))
-
-        // Speed Telemetry Chart matching screenshots 3 and 6
+        // Speed Telemetry Chart
         Card(
             shape = RoundedCornerShape(18.dp),
-            colors = CardDefaults.cardColors(containerColor = CockpitCardBg),
+            colors = CardDefaults.cardColors(containerColor = cardBg),
             modifier = Modifier
                 .fillMaxWidth()
-                .border(1.dp, CockpitCardBorder, RoundedCornerShape(18.dp))
+                .border(1.dp, borderColor, RoundedCornerShape(18.dp))
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
                 Row(
@@ -419,25 +468,23 @@ fun TripDetailView(
                         text = "Pico: ${trip.peakSpeedKmh} km/h",
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
-                        color = HighContrastWhite
+                        color = textPrimary
                     )
                 }
 
                 Spacer(modifier = Modifier.height(12.dp))
 
-                // Chart Canvas
                 Canvas(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(110.dp)
+                        .height(100.dp)
                 ) {
                     val w = size.width
                     val h = size.height
 
-                    // Grid horizontal lines for 0, 60, 120 km/h
-                    drawLine(Color(0xFF2A2B3A), Offset(0f, 0f), Offset(w, 0f), 1f)
-                    drawLine(Color(0xFF2A2B3A), Offset(0f, h * 0.5f), Offset(w, h * 0.5f), 1f)
-                    drawLine(Color(0xFF2A2B3A), Offset(0f, h), Offset(w, h), 1f)
+                    drawLine(borderColor, Offset(0f, 0f), Offset(w, 0f), 1f)
+                    drawLine(borderColor, Offset(0f, h * 0.5f), Offset(w, h * 0.5f), 1f)
+                    drawLine(borderColor, Offset(0f, h), Offset(w, h), 1f)
 
                     val samples = if (trip.speedHistorySamples.isNotEmpty()) {
                         trip.speedHistorySamples
@@ -465,22 +512,20 @@ fun TripDetailView(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text("00:00:00", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text("00:21:37", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(trip.totalTimeText, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("00:00:00", fontSize = 10.sp, color = textSecondary)
+                    Text("00:21:37", fontSize = 10.sp, color = textSecondary)
+                    Text(trip.totalTimeText, fontSize = 10.sp, color = textSecondary)
                 }
             }
         }
 
-        Spacer(modifier = Modifier.height(14.dp))
-
-        // RESUMEN DEL VIAJE Card matching screenshot 3
+        // Trip Summary Card
         Card(
             shape = RoundedCornerShape(18.dp),
-            colors = CardDefaults.cardColors(containerColor = CockpitCardBg),
+            colors = CardDefaults.cardColors(containerColor = cardBg),
             modifier = Modifier
                 .fillMaxWidth()
-                .border(1.dp, CockpitCardBorder, RoundedCornerShape(18.dp))
+                .border(1.dp, borderColor, RoundedCornerShape(18.dp))
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
                 Text(
@@ -491,38 +536,38 @@ fun TripDetailView(
                     letterSpacing = 1.2.sp
                 )
 
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(10.dp))
 
                 Row(modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("DISTANCIA", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Bold)
-                        Text("${String.format("%.2f", trip.distanceKm)} km", fontSize = 20.sp, fontWeight = FontWeight.Black, color = HighContrastWhite)
+                        Text("DISTANCIA", fontSize = 10.sp, color = textSecondary, fontWeight = FontWeight.Bold)
+                        Text("${String.format("%.2f", trip.distanceKm)} km", fontSize = 19.sp, fontWeight = FontWeight.Black, color = textPrimary)
                     }
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("PICO GPS", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Bold)
-                        Text("${trip.peakSpeedKmh} km/h", fontSize = 20.sp, fontWeight = FontWeight.Black, color = HighContrastWhite)
+                        Text("PICO GPS", fontSize = 10.sp, color = textSecondary, fontWeight = FontWeight.Bold)
+                        Text("${trip.peakSpeedKmh} km/h", fontSize = 19.sp, fontWeight = FontWeight.Black, color = textPrimary)
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                Row(modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("VELOCIDAD MEDIA", fontSize = 10.sp, color = textSecondary, fontWeight = FontWeight.Bold)
+                        Text("${trip.avgSpeedKmh} km/h", fontSize = 19.sp, fontWeight = FontWeight.Black, color = textPrimary)
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("EN MOVIMIENTO", fontSize = 10.sp, color = textSecondary, fontWeight = FontWeight.Bold)
+                        Text(trip.movingTimeText, fontSize = 19.sp, fontWeight = FontWeight.Black, color = textPrimary)
                     }
                 }
 
                 Spacer(modifier = Modifier.height(10.dp))
 
-                Row(modifier = Modifier.fillMaxWidth()) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("VELOCIDAD MEDIA", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Bold)
-                        Text("${trip.avgSpeedKmh} km/h", fontSize = 20.sp, fontWeight = FontWeight.Black, color = HighContrastWhite)
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("EN MOVIMIENTO", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Bold)
-                        Text(trip.movingTimeText, fontSize = 20.sp, fontWeight = FontWeight.Black, color = HighContrastWhite)
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(12.dp))
-
                 Text(
                     text = "${trip.gpsPointsCount} puntos GPS registrados · Tiempo total: ${trip.totalTimeText}",
                     fontSize = 11.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = textSecondary
                 )
             }
         }

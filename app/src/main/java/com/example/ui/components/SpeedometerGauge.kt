@@ -25,15 +25,16 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.ui.theme.HighContrastWhite
 
 @Composable
 fun SpeedometerGauge(
     currentSpeedKmh: Int,
     maxSpeedKmh: Int = 160,
     accentColor: Color,
+    compact: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val animatedSpeed by animateFloatAsState(
@@ -43,6 +44,10 @@ fun SpeedometerGauge(
     )
 
     val sweepFraction = (animatedSpeed / maxSpeedKmh).coerceIn(0f, 1f)
+    val trackBgColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f)
+    val gaugeWidth: Dp = if (compact) 180.dp else 230.dp
+    val gaugeHeight: Dp = if (compact) 128.dp else 160.dp
+    val canvasSize: Dp = if (compact) 172.dp else 220.dp
 
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -52,12 +57,11 @@ fun SpeedometerGauge(
     ) {
         Box(
             contentAlignment = Alignment.Center,
-            modifier = Modifier.size(230.dp, 160.dp)
+            modifier = Modifier.size(gaugeWidth, gaugeHeight)
         ) {
-            Canvas(modifier = Modifier.size(220.dp, 220.dp)) {
+            Canvas(modifier = Modifier.size(canvasSize, canvasSize)) {
                 val canvasWidth = size.width
-                val canvasHeight = size.height
-                val strokeWidth = 14.dp.toPx()
+                val strokeWidth = (if (compact) 11.dp else 14.dp).toPx()
                 val radius = (canvasWidth - strokeWidth) / 2
 
                 val startAngle = 150f
@@ -65,7 +69,7 @@ fun SpeedometerGauge(
 
                 // Inactive Track
                 drawArc(
-                    color = Color.White.copy(alpha = 0.12f),
+                    color = trackBgColor,
                     startAngle = startAngle,
                     sweepAngle = totalSweepAngle,
                     useCenter = false,
@@ -97,30 +101,32 @@ fun SpeedometerGauge(
             // Digital Readout
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.padding(top = 16.dp)
+                modifier = Modifier.padding(top = if (compact) 10.dp else 16.dp)
             ) {
                 Text(
                     text = "VELOCIDAD GPS",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    letterSpacing = 1.8.sp,
+                    letterSpacing = 1.6.sp,
+                    fontSize = if (compact) 9.sp else 11.sp,
                     fontWeight = FontWeight.Bold
                 )
 
-                Spacer(modifier = Modifier.height(2.dp))
+                Spacer(modifier = Modifier.height(if (compact) 0.dp else 2.dp))
 
                 Text(
                     text = "$currentSpeedKmh",
-                    fontSize = 62.sp,
+                    fontSize = if (compact) 46.sp else 62.sp,
                     fontWeight = FontWeight.Black,
                     fontFamily = FontFamily.SansSerif,
-                    color = HighContrastWhite,
+                    color = MaterialTheme.colorScheme.onBackground,
                     letterSpacing = (-1).sp
                 )
 
                 Text(
                     text = "km/h",
                     style = MaterialTheme.typography.titleMedium,
+                    fontSize = if (compact) 13.sp else 16.sp,
                     color = accentColor,
                     fontWeight = FontWeight.Bold
                 )

@@ -1,12 +1,15 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -16,14 +19,13 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.LocalGasStation
-import androidx.compose.material.icons.filled.Speed
-import androidx.compose.material.icons.filled.Timeline
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -51,15 +53,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.model.FuelEntry
 import com.example.model.FuelStats
-import com.example.ui.theme.CockpitCardBg
-import com.example.ui.theme.CockpitCardBorder
-import com.example.ui.theme.HighContrastWhite
+import com.example.model.MotoProfile
 import com.example.ui.theme.SafeGreen
-import com.example.ui.theme.TextSecondary
 import java.util.Locale
 
 @Composable
 fun FuelScreen(
+    profile: MotoProfile = MotoProfile(),
     fuelStats: FuelStats,
     fuelHistory: List<FuelEntry>,
     onAddFuelEntry: (Double, Double) -> Unit,
@@ -69,6 +69,10 @@ fun FuelScreen(
     modifier: Modifier = Modifier
 ) {
     val accentColor = MaterialTheme.colorScheme.primary
+    val cardBg = MaterialTheme.colorScheme.surfaceVariant
+    val borderColor = MaterialTheme.colorScheme.outlineVariant
+    val textPrimary = MaterialTheme.colorScheme.onBackground
+    val textSecondary = MaterialTheme.colorScheme.onSurfaceVariant
 
     var litersInput by remember { mutableStateOf("") }
     var costInput by remember { mutableStateOf("") }
@@ -76,243 +80,58 @@ fun FuelScreen(
     var showEditEfficiencyDialog by remember { mutableStateOf(false) }
     var customEfficiencyInput by remember { mutableStateOf(String.format(Locale.US, "%.1f", fuelStats.estimatedEfficiencyKmPerL)) }
 
-    // Edit Fuel Entry Dialog State
     var editingFuelEntry by remember { mutableStateOf<FuelEntry?>(null) }
     var editLitersInput by remember { mutableStateOf("") }
     var editCostInput by remember { mutableStateOf("") }
     var editOdometerInput by remember { mutableStateOf("") }
 
-    // Summary calculations
     val totalSpent = fuelHistory.sumOf { it.costMxn }
     val totalLiters = fuelHistory.sumOf { it.liters }
     val avgCostPerLiter = if (totalLiters > 0) totalSpent / totalLiters else fuelStats.averageFuelPricePerLiter
 
-    LazyColumn(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
-            .statusBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 8.dp)
-            .testTag("fuel_screen"),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+            .background(MaterialTheme.colorScheme.background)
+            .testTag("fuel_screen")
     ) {
-        item {
-            // RENDIMIENTO ESTIMADO Card with editable TextView / Quick Edit
-            Card(
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = CockpitCardBg),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .border(1.dp, CockpitCardBorder, RoundedCornerShape(20.dp))
-                    .testTag("fuel_efficiency_card")
-            ) {
-                Column(modifier = Modifier.padding(18.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "RENDIMIENTO ESTIMADO",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            letterSpacing = 1.2.sp
-                        )
+        val isLandscape = maxWidth > maxHeight && maxWidth >= 560.dp
 
-                        // Quick Edit Icon
-                        IconButton(
-                            onClick = {
-                                customEfficiencyInput = String.format(Locale.US, "%.1f", fuelStats.estimatedEfficiencyKmPerL)
-                                showEditEfficiencyDialog = true
-                            },
-                            modifier = Modifier.size(28.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Edit,
-                                contentDescription = "Editar rendimiento",
-                                tint = accentColor,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(6.dp))
-
-                    Row(
-                        verticalAlignment = Alignment.Bottom,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text(
-                            text = String.format(Locale.US, "%.1f", fuelStats.estimatedEfficiencyKmPerL),
-                            fontSize = 38.sp,
-                            fontWeight = FontWeight.Black,
-                            color = HighContrastWhite
-                        )
-                        Text(
-                            text = "km/l",
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = accentColor,
-                            modifier = Modifier.padding(bottom = 6.dp)
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(4.dp))
-
-                    Text(
-                        text = "Toca para editar rendimiento >",
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = accentColor,
-                        modifier = Modifier
-                            .clickable {
-                                customEfficiencyInput = String.format(Locale.US, "%.1f", fuelStats.estimatedEfficiencyKmPerL)
-                                showEditEfficiencyDialog = true
-                            }
-                            .testTag("edit_efficiency_button")
-                    )
-
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    Text(
-                        text = "Estimación para calcular autonomía y consumo por kilómetro recorrido.",
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(14.dp))
-
-            // Quick Stats Bar: Inversión Total, Litros, Promedio
+        if (isLandscape) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Surface(
-                    color = CockpitCardBg,
-                    shape = RoundedCornerShape(12.dp),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, CockpitCardBorder),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Column(modifier = Modifier.padding(10.dp)) {
-                        Text("Total Cargado", fontSize = 10.sp, color = TextSecondary)
-                        Text(
-                            text = "$${String.format(Locale.US, "%.0f", totalSpent)}",
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Black,
-                            color = HighContrastWhite
-                        )
-                    }
-                }
-                Surface(
-                    color = CockpitCardBg,
-                    shape = RoundedCornerShape(12.dp),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, CockpitCardBorder),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Column(modifier = Modifier.padding(10.dp)) {
-                        Text("Litros Totales", fontSize = 10.sp, color = TextSecondary)
-                        Text(
-                            text = "${String.format(Locale.US, "%.1f", totalLiters)} L",
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Black,
-                            color = SafeGreen
-                        )
-                    }
-                }
-                Surface(
-                    color = CockpitCardBg,
-                    shape = RoundedCornerShape(12.dp),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, CockpitCardBorder),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Column(modifier = Modifier.padding(10.dp)) {
-                        Text("Precio / Litro", fontSize = 10.sp, color = TextSecondary)
-                        Text(
-                            text = "$${String.format(Locale.US, "%.2f", avgCostPerLiter)}",
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Black,
-                            color = accentColor
-                        )
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(14.dp))
-
-            // Form: Registrar Carga de Gasolina (CRUD: Create)
-            Card(
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = CockpitCardBg),
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .border(1.dp, CockpitCardBorder, RoundedCornerShape(20.dp))
-                    .testTag("register_fuel_card")
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Column(modifier = Modifier.padding(18.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Default.LocalGasStation,
-                            contentDescription = null,
-                            tint = accentColor,
-                            modifier = Modifier.size(22.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "Registrar carga de gasolina",
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.Black,
-                            color = HighContrastWhite
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(14.dp))
-
-                    OutlinedTextField(
-                        value = litersInput,
-                        onValueChange = { litersInput = it.filter { c -> c.isDigit() || c == '.' } },
-                        label = { Text("Litros cargados") },
-                        placeholder = { Text("Ej. 9.50", color = Color.Gray) },
-                        shape = RoundedCornerShape(12.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = accentColor,
-                            unfocusedBorderColor = CockpitCardBorder,
-                            focusedContainerColor = Color(0xFF13141C),
-                            unfocusedContainerColor = Color(0xFF13141C),
-                            focusedTextColor = HighContrastWhite,
-                            unfocusedTextColor = HighContrastWhite
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("fuel_liters_input")
+                // LEFT PANE: Efficiency, Summary Stats & New Fuel Entry Form
+                Column(
+                    modifier = Modifier
+                        .weight(0.46f)
+                        .fillMaxHeight()
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    EfficiencyAndStatsSection(
+                        fuelStats = fuelStats,
+                        totalSpent = totalSpent,
+                        totalLiters = totalLiters,
+                        avgCostPerLiter = avgCostPerLiter,
+                        accentColor = accentColor,
+                        onEditEfficiency = {
+                            customEfficiencyInput = String.format(Locale.US, "%.1f", fuelStats.estimatedEfficiencyKmPerL)
+                            showEditEfficiencyDialog = true
+                        }
                     )
 
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    OutlinedTextField(
-                        value = costInput,
-                        onValueChange = { costInput = it.filter { c -> c.isDigit() || c == '.' } },
-                        label = { Text("Costo total (MXN)") },
-                        placeholder = { Text("Ej. 240.00", color = Color.Gray) },
-                        shape = RoundedCornerShape(12.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = accentColor,
-                            unfocusedBorderColor = CockpitCardBorder,
-                            focusedContainerColor = Color(0xFF13141C),
-                            unfocusedContainerColor = Color(0xFF13141C),
-                            focusedTextColor = HighContrastWhite,
-                            unfocusedTextColor = HighContrastWhite
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("fuel_cost_input")
-                    )
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    Button(
-                        onClick = {
+                    RegisterFuelFormCard(
+                        litersInput = litersInput,
+                        costInput = costInput,
+                        accentColor = accentColor,
+                        onLitersChange = { litersInput = it },
+                        onCostChange = { costInput = it },
+                        onSave = {
                             val liters = litersInput.toDoubleOrNull() ?: 0.0
                             val cost = costInput.toDoubleOrNull() ?: 0.0
                             if (liters > 0.0 && cost > 0.0) {
@@ -320,126 +139,123 @@ fun FuelScreen(
                                 litersInput = ""
                                 costInput = ""
                             }
-                        },
-                        shape = RoundedCornerShape(24.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = accentColor),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(52.dp)
-                            .testTag("save_fuel_button")
-                    ) {
-                        Text(
-                            text = "Guardar carga",
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White
-                        )
-                    }
+                        }
+                    )
                 }
-            }
 
-            Spacer(modifier = Modifier.height(14.dp))
-
-            // Historial de Cargas Header
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "Historial de cargas (${fuelHistory.size})",
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Black,
-                    color = HighContrastWhite
-                )
-            }
-        }
-
-        // List of fuel entries with full Edit & Delete CRUD
-        items(fuelHistory) { entry ->
-            Card(
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = CockpitCardBg),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .border(1.dp, CockpitCardBorder, RoundedCornerShape(16.dp))
-                    .testTag("fuel_entry_${entry.id}")
-            ) {
-                Row(
+                // RIGHT PANE: Fuel History List
+                LazyColumn(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                        .weight(0.54f)
+                        .fillMaxHeight(),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
+                    item {
                         Text(
-                            text = entry.dateDisplay,
-                            fontSize = 12.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-
-                        Spacer(modifier = Modifier.height(4.dp))
-
-                        Text(
-                            text = "${String.format(Locale.US, "%.2f", entry.liters)} L  ·  $${String.format(Locale.US, "%.2f", entry.costMxn)} MXN",
-                            fontSize = 17.sp,
+                            text = "Historial de cargas (${fuelHistory.size})",
+                            fontSize = 20.sp,
                             fontWeight = FontWeight.Black,
-                            color = HighContrastWhite
-                        )
-
-                        Spacer(modifier = Modifier.height(4.dp))
-
-                        Text(
-                            text = "Odómetro: ${String.format(Locale.US, "%.1f", entry.odometerKm)} km",
-                            fontSize = 13.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = textPrimary
                         )
                     }
 
-                    // CRUD Actions: Edit and Delete
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(
-                            onClick = {
+                    items(fuelHistory) { entry ->
+                        FuelHistoryEntryCard(
+                            entry = entry,
+                            accentColor = accentColor,
+                            onEdit = {
                                 editingFuelEntry = entry
                                 editLitersInput = entry.liters.toString()
                                 editCostInput = entry.costMxn.toString()
                                 editOdometerInput = entry.odometerKm.toString()
                             },
-                            modifier = Modifier.size(36.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Edit,
-                                contentDescription = "Editar carga",
-                                tint = accentColor,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
+                            onDelete = { onDeleteFuelEntry(entry.id) }
+                        )
+                    }
 
-                        IconButton(
-                            onClick = { onDeleteFuelEntry(entry.id) },
-                            modifier = Modifier.size(36.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Delete,
-                                contentDescription = "Eliminar carga",
-                                tint = Color.Gray,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
+                    item {
+                        Text(
+                            text = "${profile.nickname} · ${profile.brandModel} · MotoDash",
+                            fontSize = 11.sp,
+                            color = textSecondary,
+                            modifier = Modifier.padding(vertical = 8.dp)
+                        )
                     }
                 }
             }
-        }
+        } else {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                item {
+                    EfficiencyAndStatsSection(
+                        fuelStats = fuelStats,
+                        totalSpent = totalSpent,
+                        totalLiters = totalLiters,
+                        avgCostPerLiter = avgCostPerLiter,
+                        accentColor = accentColor,
+                        onEditEfficiency = {
+                            customEfficiencyInput = String.format(Locale.US, "%.1f", fuelStats.estimatedEfficiencyKmPerL)
+                            showEditEfficiencyDialog = true
+                        }
+                    )
+                }
 
-        item {
-            Spacer(modifier = Modifier.height(10.dp))
-            Text(
-                text = "Mi 300Z · Rendimiento y Combustible · MotoDash",
-                fontSize = 11.sp,
-                color = Color.DarkGray,
-                modifier = Modifier.padding(vertical = 12.dp)
-            )
+                item {
+                    RegisterFuelFormCard(
+                        litersInput = litersInput,
+                        costInput = costInput,
+                        accentColor = accentColor,
+                        onLitersChange = { litersInput = it },
+                        onCostChange = { costInput = it },
+                        onSave = {
+                            val liters = litersInput.toDoubleOrNull() ?: 0.0
+                            val cost = costInput.toDoubleOrNull() ?: 0.0
+                            if (liters > 0.0 && cost > 0.0) {
+                                onAddFuelEntry(liters, cost)
+                                litersInput = ""
+                                costInput = ""
+                            }
+                        }
+                    )
+                }
+
+                item {
+                    Text(
+                        text = "Historial de cargas (${fuelHistory.size})",
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Black,
+                        color = textPrimary
+                    )
+                }
+
+                items(fuelHistory) { entry ->
+                    FuelHistoryEntryCard(
+                        entry = entry,
+                        accentColor = accentColor,
+                        onEdit = {
+                            editingFuelEntry = entry
+                            editLitersInput = entry.liters.toString()
+                            editCostInput = entry.costMxn.toString()
+                            editOdometerInput = entry.odometerKm.toString()
+                        },
+                        onDelete = { onDeleteFuelEntry(entry.id) }
+                    )
+                }
+
+                item {
+                    Text(
+                        text = "${profile.nickname} · ${profile.brandModel} · MotoDash",
+                        fontSize = 11.sp,
+                        color = textSecondary,
+                        modifier = Modifier.padding(vertical = 12.dp)
+                    )
+                }
+            }
         }
     }
 
@@ -451,19 +267,21 @@ fun FuelScreen(
                 Text(
                     text = "Configurar Rendimiento Estimado",
                     fontWeight = FontWeight.Bold,
-                    color = HighContrastWhite,
+                    color = textPrimary,
                     fontSize = 18.sp
                 )
             },
             text = {
                 Column(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Text(
                         text = "Introduce el rendimiento promedio en km por cada litro de gasolina:",
                         fontSize = 12.sp,
-                        color = TextSecondary
+                        color = textSecondary
                     )
 
                     OutlinedTextField(
@@ -474,9 +292,9 @@ fun FuelScreen(
                         shape = RoundedCornerShape(12.dp),
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = accentColor,
-                            unfocusedBorderColor = CockpitCardBorder,
-                            focusedTextColor = HighContrastWhite,
-                            unfocusedTextColor = HighContrastWhite
+                            unfocusedBorderColor = borderColor,
+                            focusedTextColor = textPrimary,
+                            unfocusedTextColor = textPrimary
                         ),
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -498,14 +316,14 @@ fun FuelScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showEditEfficiencyDialog = false }) {
-                    Text("Cancelar", color = Color.Gray)
+                    Text("Cancelar", color = textSecondary)
                 }
             },
-            containerColor = CockpitCardBg
+            containerColor = cardBg
         )
     }
 
-    // Modal: Editar Registro de Combustible (CRUD: Update)
+    // Modal: Editar Registro de Combustible
     if (editingFuelEntry != null) {
         val entry = editingFuelEntry!!
         AlertDialog(
@@ -514,13 +332,15 @@ fun FuelScreen(
                 Text(
                     text = "Editar Carga de Gasolina",
                     fontWeight = FontWeight.Bold,
-                    color = HighContrastWhite,
+                    color = textPrimary,
                     fontSize = 18.sp
                 )
             },
             text = {
                 Column(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     OutlinedTextField(
@@ -530,9 +350,9 @@ fun FuelScreen(
                         shape = RoundedCornerShape(10.dp),
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = accentColor,
-                            unfocusedBorderColor = CockpitCardBorder,
-                            focusedTextColor = HighContrastWhite,
-                            unfocusedTextColor = HighContrastWhite
+                            unfocusedBorderColor = borderColor,
+                            focusedTextColor = textPrimary,
+                            unfocusedTextColor = textPrimary
                         ),
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -544,9 +364,9 @@ fun FuelScreen(
                         shape = RoundedCornerShape(10.dp),
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = accentColor,
-                            unfocusedBorderColor = CockpitCardBorder,
-                            focusedTextColor = HighContrastWhite,
-                            unfocusedTextColor = HighContrastWhite
+                            unfocusedBorderColor = borderColor,
+                            focusedTextColor = textPrimary,
+                            unfocusedTextColor = textPrimary
                         ),
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -558,9 +378,9 @@ fun FuelScreen(
                         shape = RoundedCornerShape(10.dp),
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = accentColor,
-                            unfocusedBorderColor = CockpitCardBorder,
-                            focusedTextColor = HighContrastWhite,
-                            unfocusedTextColor = HighContrastWhite
+                            unfocusedBorderColor = borderColor,
+                            focusedTextColor = textPrimary,
+                            unfocusedTextColor = textPrimary
                         ),
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -588,10 +408,344 @@ fun FuelScreen(
             },
             dismissButton = {
                 TextButton(onClick = { editingFuelEntry = null }) {
-                    Text("Cancelar", color = Color.Gray)
+                    Text("Cancelar", color = textSecondary)
                 }
             },
-            containerColor = CockpitCardBg
+            containerColor = cardBg
         )
+    }
+}
+
+@Composable
+private fun EfficiencyAndStatsSection(
+    fuelStats: FuelStats,
+    totalSpent: Double,
+    totalLiters: Double,
+    avgCostPerLiter: Double,
+    accentColor: Color,
+    onEditEfficiency: () -> Unit
+) {
+    val cardBg = MaterialTheme.colorScheme.surfaceVariant
+    val borderColor = MaterialTheme.colorScheme.outlineVariant
+    val textPrimary = MaterialTheme.colorScheme.onBackground
+    val textSecondary = MaterialTheme.colorScheme.onSurfaceVariant
+
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Card(
+            shape = RoundedCornerShape(20.dp),
+            colors = CardDefaults.cardColors(containerColor = cardBg),
+            modifier = Modifier
+                .fillMaxWidth()
+                .border(1.dp, borderColor, RoundedCornerShape(20.dp))
+                .testTag("fuel_efficiency_card")
+        ) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "RENDIMIENTO ESTIMADO",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = textSecondary,
+                        letterSpacing = 1.2.sp
+                    )
+
+                    IconButton(
+                        onClick = onEditEfficiency,
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Edit,
+                            contentDescription = "Editar rendimiento",
+                            tint = accentColor,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(4.dp))
+
+                Row(
+                    verticalAlignment = Alignment.Bottom,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = String.format(Locale.US, "%.1f", fuelStats.estimatedEfficiencyKmPerL),
+                        fontSize = 34.sp,
+                        fontWeight = FontWeight.Black,
+                        color = textPrimary
+                    )
+                    Text(
+                        text = "km/l",
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = accentColor,
+                        modifier = Modifier.padding(bottom = 5.dp)
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(4.dp))
+
+                Text(
+                    text = "Toca para editar rendimiento >",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = accentColor,
+                    modifier = Modifier
+                        .clickable { onEditEfficiency() }
+                        .testTag("edit_efficiency_button")
+                )
+
+                Spacer(modifier = Modifier.height(6.dp))
+
+                Text(
+                    text = "Estimación para calcular autonomía y consumo por kilómetro recorrido.",
+                    fontSize = 12.sp,
+                    color = textSecondary
+                )
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Surface(
+                color = cardBg,
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, borderColor),
+                modifier = Modifier.weight(1f)
+            ) {
+                Column(modifier = Modifier.padding(10.dp)) {
+                    Text("Total Cargado", fontSize = 10.sp, color = textSecondary)
+                    Text(
+                        text = "$${String.format(Locale.US, "%.0f", totalSpent)}",
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Black,
+                        color = textPrimary
+                    )
+                }
+            }
+            Surface(
+                color = cardBg,
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, borderColor),
+                modifier = Modifier.weight(1f)
+            ) {
+                Column(modifier = Modifier.padding(10.dp)) {
+                    Text("Litros Totales", fontSize = 10.sp, color = textSecondary)
+                    Text(
+                        text = "${String.format(Locale.US, "%.1f", totalLiters)} L",
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Black,
+                        color = SafeGreen
+                    )
+                }
+            }
+            Surface(
+                color = cardBg,
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, borderColor),
+                modifier = Modifier.weight(1f)
+            ) {
+                Column(modifier = Modifier.padding(10.dp)) {
+                    Text("Precio / Litro", fontSize = 10.sp, color = textSecondary)
+                    Text(
+                        text = "$${String.format(Locale.US, "%.2f", avgCostPerLiter)}",
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Black,
+                        color = accentColor
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RegisterFuelFormCard(
+    litersInput: String,
+    costInput: String,
+    accentColor: Color,
+    onLitersChange: (String) -> Unit,
+    onCostChange: (String) -> Unit,
+    onSave: () -> Unit
+) {
+    val cardBg = MaterialTheme.colorScheme.surfaceVariant
+    val inputBg = MaterialTheme.colorScheme.surfaceContainerHighest
+    val borderColor = MaterialTheme.colorScheme.outlineVariant
+    val textPrimary = MaterialTheme.colorScheme.onBackground
+    val textSecondary = MaterialTheme.colorScheme.onSurfaceVariant
+
+    Card(
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = cardBg),
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(1.dp, borderColor, RoundedCornerShape(20.dp))
+            .testTag("register_fuel_card")
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.Default.LocalGasStation,
+                    contentDescription = null,
+                    tint = accentColor,
+                    modifier = Modifier.size(20.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = "Registrar carga de gasolina",
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Black,
+                    color = textPrimary
+                )
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            OutlinedTextField(
+                value = litersInput,
+                onValueChange = { onLitersChange(it.filter { c -> c.isDigit() || c == '.' }) },
+                label = { Text("Litros cargados") },
+                placeholder = { Text("Ej. 9.50", color = textSecondary) },
+                shape = RoundedCornerShape(12.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = accentColor,
+                    unfocusedBorderColor = borderColor,
+                    focusedContainerColor = inputBg,
+                    unfocusedContainerColor = inputBg,
+                    focusedTextColor = textPrimary,
+                    unfocusedTextColor = textPrimary
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("fuel_liters_input")
+            )
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            OutlinedTextField(
+                value = costInput,
+                onValueChange = { onCostChange(it.filter { c -> c.isDigit() || c == '.' }) },
+                label = { Text("Costo total (MXN)") },
+                placeholder = { Text("Ej. 240.00", color = textSecondary) },
+                shape = RoundedCornerShape(12.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = accentColor,
+                    unfocusedBorderColor = borderColor,
+                    focusedContainerColor = inputBg,
+                    unfocusedContainerColor = inputBg,
+                    focusedTextColor = textPrimary,
+                    unfocusedTextColor = textPrimary
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("fuel_cost_input")
+            )
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            Button(
+                onClick = onSave,
+                shape = RoundedCornerShape(24.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = accentColor),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .testTag("save_fuel_button")
+            ) {
+                Text(
+                    text = "Guardar carga",
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FuelHistoryEntryCard(
+    entry: FuelEntry,
+    accentColor: Color,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit
+) {
+    val cardBg = MaterialTheme.colorScheme.surfaceVariant
+    val borderColor = MaterialTheme.colorScheme.outlineVariant
+    val textPrimary = MaterialTheme.colorScheme.onBackground
+    val textSecondary = MaterialTheme.colorScheme.onSurfaceVariant
+
+    Card(
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = cardBg),
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(1.dp, borderColor, RoundedCornerShape(16.dp))
+            .testTag("fuel_entry_${entry.id}")
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = entry.dateDisplay,
+                    fontSize = 12.sp,
+                    color = textSecondary
+                )
+
+                Spacer(modifier = Modifier.height(3.dp))
+
+                Text(
+                    text = "${String.format(Locale.US, "%.2f", entry.liters)} L  ·  $${String.format(Locale.US, "%.2f", entry.costMxn)} MXN",
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Black,
+                    color = textPrimary
+                )
+
+                Spacer(modifier = Modifier.height(3.dp))
+
+                Text(
+                    text = "Odómetro: ${String.format(Locale.US, "%.1f", entry.odometerKm)} km",
+                    fontSize = 12.sp,
+                    color = textSecondary
+                )
+            }
+
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(
+                    onClick = onEdit,
+                    modifier = Modifier.size(36.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Edit,
+                        contentDescription = "Editar carga",
+                        tint = accentColor,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+
+                IconButton(
+                    onClick = onDelete,
+                    modifier = Modifier.size(36.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Delete,
+                        contentDescription = "Eliminar carga",
+                        tint = textSecondary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+        }
     }
 }

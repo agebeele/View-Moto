@@ -3,7 +3,6 @@ package com.example
 import com.example.data.MotoRepository
 import com.example.model.ServiceCategory
 import com.example.model.ServiceRecord
-import com.example.model.TireStatus
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -21,16 +20,11 @@ class ExampleUnitTest {
     }
 
     @Test
-    fun tpmsPressure_detectsWarningAndCritical() {
+    fun profileTheme_defaultsToDarkAndSupportsLightToggle() {
         val repo = MotoRepository()
-        // Normal
-        repo.updateTpmsPressure(29.0, 33.0)
-        assertEquals(TireStatus.NORMAL, repo.tpms.value.frontTire.status)
-        assertEquals(TireStatus.NORMAL, repo.tpms.value.rearTire.status)
-
-        // Critical low on rear
-        repo.updateTpmsPressure(29.0, 22.5)
-        assertEquals(TireStatus.CRITICAL_LOW, repo.tpms.value.rearTire.status)
+        assertTrue(repo.profile.value.isDarkMode)
+        repo.updateProfile { it.copy(isDarkMode = !it.isDarkMode) }
+        assertFalse(repo.profile.value.isDarkMode)
     }
 
     @Test

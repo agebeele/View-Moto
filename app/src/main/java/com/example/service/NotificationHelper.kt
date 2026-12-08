@@ -14,7 +14,6 @@ class NotificationHelper(private val context: Context) {
 
     companion object {
         const val CHANNEL_MAINTENANCE_ID = "motodash_maintenance_urgent"
-        const val CHANNEL_TPMS_ID = "motodash_tpms_alerts"
         const val NOTIFICATION_MAINTENANCE_TAG = "urgent_service"
     }
 
@@ -33,18 +32,8 @@ class NotificationHelper(private val context: Context) {
                 enableVibration(true)
             }
 
-            val tpmsChannel = NotificationChannel(
-                CHANNEL_TPMS_ID,
-                "Alertas de Seguridad TPMS",
-                NotificationManager.IMPORTANCE_HIGH
-            ).apply {
-                description = "Notificaciones de presión baja o sobrecalentamiento en neumáticos"
-                enableVibration(true)
-            }
-
             val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             notificationManager.createNotificationChannel(maintenanceChannel)
-            notificationManager.createNotificationChannel(tpmsChannel)
         }
     }
 
@@ -78,13 +67,5 @@ class NotificationHelper(private val context: Context) {
         } catch (e: SecurityException) {
             // Handled when POST_NOTIFICATIONS is not yet granted on Android 13+
         }
-    }
-
-    fun sendTpmsWarning(tireName: String, currentPsi: Double) {
-        sendMaintenanceAlert(
-            title = "¡Alerta TPMS Crítica!",
-            message = "Presión anormal en $tireName: ${String.format("%.1f", currentPsi)} PSI. Deténgase en un lugar seguro.",
-            notificationId = 1002
-        )
     }
 }
