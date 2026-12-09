@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.ColorLens
 import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Emergency
 import androidx.compose.material.icons.filled.Favorite
@@ -38,6 +39,8 @@ import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.TwoWheeler
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -88,6 +91,7 @@ fun BikeCustomizationScreen(
     onExportPdf: () -> Unit,
     onOpenEmergencyDialog: () -> Unit,
     onOpenSpotify: () -> Unit = {},
+    onResetAllData: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val accentColor = MaterialTheme.colorScheme.primary
@@ -106,6 +110,7 @@ fun BikeCustomizationScreen(
 
     var pendingCutoutBitmap by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
     var showCutoutDialog by remember { mutableStateOf(false) }
+    var showResetConfirmDialog by remember { mutableStateOf(false) }
 
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
@@ -273,7 +278,7 @@ fun BikeCustomizationScreen(
                             contentScale = ContentScale.Fit,
                             modifier = Modifier.fillMaxSize()
                         )
-                    } else {
+                    } else if (profile.isConfigured && (profile.brandModel.contains("RT", ignoreCase = true) || profile.brandModel.contains("300", ignoreCase = true) || profile.brandModel.contains("ITALIKA", ignoreCase = true))) {
                         val bikeDrawable = if (profile.brandModel.contains("RT", ignoreCase = true)) {
                             R.drawable.moto_rt250_sport
                         } else {
@@ -285,6 +290,25 @@ fun BikeCustomizationScreen(
                             contentScale = ContentScale.Fit,
                             modifier = Modifier.fillMaxSize()
                         )
+                    } else {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center,
+                            modifier = Modifier.padding(12.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.TwoWheeler,
+                                contentDescription = null,
+                                tint = accentColor,
+                                modifier = Modifier.size(48.dp)
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = "Sube una foto de tu moto para mostrarla aquí",
+                                fontSize = 12.sp,
+                                color = secondaryText
+                            )
+                        }
                     }
                 }
 
@@ -441,7 +465,11 @@ fun BikeCustomizationScreen(
                 }
 
                 Text(
-                    text = "Moto actualmente seleccionada: ${profile.nickname} (${profile.brandModel}). Puedes cambiar a otra moto de tu garaje o registrar una nueva.",
+                    text = if (profile.isConfigured) {
+                        "Moto actualmente seleccionada: ${profile.nickname} (${profile.brandModel}). Puedes cambiar a otra moto de tu garaje o registrar una nueva."
+                    } else {
+                        "Aún no registras ninguna motocicleta. Ingresa apodo, modelo, placa y kilometraje para comenzar."
+                    },
                     fontSize = 12.sp,
                     color = secondaryText
                 )
@@ -453,7 +481,11 @@ fun BikeCustomizationScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
-                        text = "Cambiar Moto o Agregar Nueva (${profile.badgeLabel})",
+                        text = if (garageList.isEmpty()) {
+                            "Registrar mi primera moto"
+                        } else {
+                            "Cambiar Moto o Agregar Nueva (${profile.badgeLabel})"
+                        },
                         color = accentColor,
                         fontWeight = FontWeight.Bold,
                         fontSize = 13.sp
@@ -480,39 +512,55 @@ fun BikeCustomizationScreen(
                     letterSpacing = 1.2.sp
                 )
 
-                OutlinedTextField(
-                    value = nickname,
-                    onValueChange = {
-                        nickname = it
-                        onUpdateBikeDetails(it, modelName, selectedGraphicStyle)
-                    },
-                    label = { Text("Apodo de la Moto (ej. RUTH)") },
-                    shape = RoundedCornerShape(12.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = primaryText,
-                        unfocusedTextColor = primaryText,
-                        focusedBorderColor = accentColor,
-                        unfocusedBorderColor = borderColor
-                    ),
-                    modifier = Modifier.fillMaxWidth().testTag("bike_nickname_input")
-                )
+                if (!profile.isConfigured) {
+                    Text(
+                        text = "Primero registra tu motocicleta en el garaje para editar su apodo o modelo aquí.",
+                        fontSize = 12.sp,
+                        color = secondaryText
+                    )
+                    Button(
+                        onClick = onOpenBikeSelector,
+                        colors = ButtonDefaults.buttonColors(containerColor = accentColor),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Registrar Moto", color = onPrimaryColor, fontWeight = FontWeight.Bold)
+                    }
+                } else {
+                    OutlinedTextField(
+                        value = nickname,
+                        onValueChange = {
+                            nickname = it
+                            onUpdateBikeDetails(it, modelName, selectedGraphicStyle)
+                        },
+                        label = { Text("Apodo de la Moto (ej. RUTH)") },
+                        shape = RoundedCornerShape(12.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = primaryText,
+                            unfocusedTextColor = primaryText,
+                            focusedBorderColor = accentColor,
+                            unfocusedBorderColor = borderColor
+                        ),
+                        modifier = Modifier.fillMaxWidth().testTag("bike_nickname_input")
+                    )
 
-                OutlinedTextField(
-                    value = modelName,
-                    onValueChange = {
-                        modelName = it
-                        onUpdateBikeDetails(nickname, it, selectedGraphicStyle)
-                    },
-                    label = { Text("Marca y Modelo (ej. RT250 SPORT)") },
-                    shape = RoundedCornerShape(12.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = primaryText,
-                        unfocusedTextColor = primaryText,
-                        focusedBorderColor = accentColor,
-                        unfocusedBorderColor = borderColor
-                    ),
-                    modifier = Modifier.fillMaxWidth().testTag("bike_model_input")
-                )
+                    OutlinedTextField(
+                        value = modelName,
+                        onValueChange = {
+                            modelName = it
+                            onUpdateBikeDetails(nickname, it, selectedGraphicStyle)
+                        },
+                        label = { Text("Marca y Modelo (ej. RT250 SPORT)") },
+                        shape = RoundedCornerShape(12.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = primaryText,
+                            unfocusedTextColor = primaryText,
+                            focusedBorderColor = accentColor,
+                            unfocusedBorderColor = borderColor
+                        ),
+                        modifier = Modifier.fillMaxWidth().testTag("bike_model_input")
+                    )
+                }
             }
         }
     }
@@ -694,7 +742,11 @@ fun BikeCustomizationScreen(
                 Spacer(modifier = Modifier.height(6.dp))
 
                 Text(
-                    text = "Toca para editar contactos de emergencia >",
+                    text = if (emergencyContacts.isEmpty()) {
+                        "Aún no tienes contactos SOS configurados. Agrega al menos un familiar o número de emergencia."
+                    } else {
+                        "Toca para editar contactos de emergencia >"
+                    },
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
                     color = accentColor,
@@ -733,7 +785,11 @@ fun BikeCustomizationScreen(
                     colors = ButtonDefaults.buttonColors(containerColor = AlertRed),
                     modifier = Modifier.fillMaxWidth().height(48.dp)
                 ) {
-                    Text("Editar / Llamar Contactos SOS", fontWeight = FontWeight.Bold, color = Color.White)
+                    Text(
+                        text = if (emergencyContacts.isEmpty()) "Agregar Contactos SOS" else "Editar / Llamar Contactos SOS",
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White
+                    )
                 }
             }
         }
@@ -827,6 +883,28 @@ fun BikeCustomizationScreen(
                     fontSize = 11.sp,
                     color = secondaryText
                 )
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                androidx.compose.material3.OutlinedButton(
+                    onClick = { showResetConfirmDialog = true },
+                    shape = RoundedCornerShape(22.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = AlertRed),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .border(1.dp, AlertRed.copy(alpha = 0.65f), RoundedCornerShape(22.dp))
+                        .testTag("reset_all_data_button")
+                ) {
+                    Icon(imageVector = Icons.Default.DeleteForever, contentDescription = null, tint = AlertRed)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "Borrar todos los datos guardados",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = AlertRed
+                    )
+                }
             }
         }
     }
@@ -947,6 +1025,44 @@ fun BikeCustomizationScreen(
                 showCutoutDialog = false
             },
             onDismiss = { showCutoutDialog = false }
+        )
+    }
+
+    if (showResetConfirmDialog) {
+        AlertDialog(
+            onDismissRequest = { showResetConfirmDialog = false },
+            title = {
+                Text(
+                    text = "¿Borrar todos los datos?",
+                    fontWeight = FontWeight.Black,
+                    color = primaryText
+                )
+            },
+            text = {
+                Text(
+                    text = "Se eliminarán tu garaje de motos, recorridos GPS, cargas de gasolina, historial de taller y contactos SOS para dejar la app en blanco.",
+                    fontSize = 13.sp,
+                    color = secondaryText
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onResetAllData()
+                        showResetConfirmDialog = false
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = AlertRed),
+                    modifier = Modifier.testTag("confirm_reset_all_data_button")
+                ) {
+                    Text("Sí, borrar todo", color = Color.White, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = { showResetConfirmDialog = false }) {
+                    Text("Cancelar", color = secondaryText)
+                }
+            },
+            containerColor = cardBg
         )
     }
 }

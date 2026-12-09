@@ -67,6 +67,7 @@ import java.util.Locale
 @Composable
 fun TripsScreen(
     tripHistory: List<TripRecord>,
+    onStartRideFromCockpit: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var selectedTrip by remember { mutableStateOf<TripRecord?>(null) }
@@ -80,7 +81,6 @@ fun TripsScreen(
         val isLandscape = maxWidth > maxHeight && maxWidth >= 560.dp
 
         if (isLandscape) {
-            // Canonical List-Detail Landscape Layout
             val activeDetailTrip = selectedTrip ?: tripHistory.firstOrNull()
             BackHandler(enabled = selectedTrip != null) {
                 selectedTrip = null
@@ -97,6 +97,7 @@ fun TripsScreen(
                     trips = tripHistory,
                     selectedTripId = activeDetailTrip?.id,
                     onSelectTrip = { selectedTrip = it },
+                    onStartRideFromCockpit = onStartRideFromCockpit,
                     accentColor = accentColor,
                     isLandscapePane = true,
                     modifier = Modifier
@@ -114,10 +115,17 @@ fun TripsScreen(
                             .weight(0.60f)
                             .fillMaxHeight()
                     )
+                } else {
+                    EmptyTripsDetailPlaceholder(
+                        accentColor = accentColor,
+                        onStartRideFromCockpit = onStartRideFromCockpit,
+                        modifier = Modifier
+                            .weight(0.60f)
+                            .fillMaxHeight()
+                    )
                 }
             }
         } else {
-            // Portrait: Animated List <-> Detail Transition
             BackHandler(enabled = selectedTrip != null) {
                 selectedTrip = null
             }
@@ -149,6 +157,7 @@ fun TripsScreen(
                         trips = tripHistory,
                         selectedTripId = null,
                         onSelectTrip = { selectedTrip = it },
+                        onStartRideFromCockpit = onStartRideFromCockpit,
                         accentColor = accentColor,
                         isLandscapePane = false,
                         modifier = Modifier
@@ -167,6 +176,7 @@ fun TripListView(
     trips: List<TripRecord>,
     selectedTripId: String? = null,
     onSelectTrip: (TripRecord) -> Unit,
+    onStartRideFromCockpit: () -> Unit = {},
     accentColor: Color,
     isLandscapePane: Boolean = false,
     modifier: Modifier = Modifier
@@ -184,17 +194,118 @@ fun TripListView(
 
         Spacer(modifier = Modifier.height(10.dp))
 
-        LazyColumn(
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier.fillMaxSize()
+        if (trips.isEmpty()) {
+            Card(
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(1.dp, accentColor.copy(alpha = 0.5f), RoundedCornerShape(18.dp))
+                    .testTag("empty_trips_card")
+            ) {
+                Column(
+                    modifier = Modifier.padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Default.Map,
+                            contentDescription = null,
+                            tint = accentColor,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Aún no tienes recorridos guardados",
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Black,
+                            color = MaterialTheme.colorScheme.onBackground
+                        )
+                    }
+                    Text(
+                        text = "Presiona READY TO RIDE en el panel principal para medir tu velocidad con el GPS del teléfono y guardar tu primera ruta aquí.",
+                        fontSize = 13.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    androidx.compose.material3.Button(
+                        onClick = onStartRideFromCockpit,
+                        shape = RoundedCornerShape(14.dp),
+                        colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = accentColor),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                    ) {
+                        Text(
+                            text = "Ir al Panel y grabar ruta",
+                            color = MaterialTheme.colorScheme.onPrimary,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+        } else {
+            LazyColumn(
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.fillMaxSize()
+            ) {
+                items(trips) { trip ->
+                    TripCardItem(
+                        trip = trip,
+                        isSelected = selectedTripId == trip.id,
+                        accentColor = accentColor,
+                        onClick = { onSelectTrip(trip) }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EmptyTripsDetailPlaceholder(
+    accentColor: Color,
+    onStartRideFromCockpit: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Card(
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+        modifier = modifier
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(18.dp))
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(24.dp),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            items(trips) { trip ->
-                TripCardItem(
-                    trip = trip,
-                    isSelected = selectedTripId == trip.id,
-                    accentColor = accentColor,
-                    onClick = { onSelectTrip(trip) }
-                )
+            Icon(
+                imageVector = Icons.Default.Map,
+                contentDescription = null,
+                tint = accentColor,
+                modifier = Modifier.size(42.dp)
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            Text(
+                text = "Sin recorridos registrados",
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Black,
+                color = MaterialTheme.colorScheme.onBackground
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = "Aquí aparecerán el mapa real, distancia, tiempo en ruta y gráfica de velocidad de cada rodada.",
+                fontSize = 13.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(modifier = Modifier.height(14.dp))
+            androidx.compose.material3.Button(
+                onClick = onStartRideFromCockpit,
+                colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = accentColor),
+                modifier = Modifier.height(48.dp)
+            ) {
+                Text("Comenzar viaje GPS", color = MaterialTheme.colorScheme.onPrimary, fontWeight = FontWeight.Bold)
             }
         }
     }
@@ -474,35 +585,39 @@ fun TripDetailView(
 
                 Spacer(modifier = Modifier.height(12.dp))
 
-                Canvas(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(100.dp)
-                ) {
-                    val w = size.width
-                    val h = size.height
+                if (trip.speedHistorySamples.size >= 2) {
+                    Canvas(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(100.dp)
+                    ) {
+                        val w = size.width
+                        val h = size.height
 
-                    drawLine(borderColor, Offset(0f, 0f), Offset(w, 0f), 1f)
-                    drawLine(borderColor, Offset(0f, h * 0.5f), Offset(w, h * 0.5f), 1f)
-                    drawLine(borderColor, Offset(0f, h), Offset(w, h), 1f)
+                        drawLine(borderColor, Offset(0f, 0f), Offset(w, 0f), 1f)
+                        drawLine(borderColor, Offset(0f, h * 0.5f), Offset(w, h * 0.5f), 1f)
+                        drawLine(borderColor, Offset(0f, h), Offset(w, h), 1f)
 
-                    val samples = if (trip.speedHistorySamples.isNotEmpty()) {
-                        trip.speedHistorySamples
-                    } else {
-                        listOf(0f, 20f, 45f, 60f, 35f, 80f, 104f, 75f, 50f, 15f, 0f)
+                        val samples = trip.speedHistorySamples
+                        val maxScale = maxOf(120f, (samples.maxOrNull() ?: 120f) * 1.1f)
+                        val path = Path()
+                        samples.forEachIndexed { i, speed ->
+                            val x = (w / (samples.size - 1)) * i
+                            val y = (h - (speed / maxScale) * h).coerceIn(0f, h)
+                            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                        }
+
+                        drawPath(
+                            path = path,
+                            color = accentColor,
+                            style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round)
+                        )
                     }
-
-                    val path = Path()
-                    samples.forEachIndexed { i, speed ->
-                        val x = (w / (samples.size - 1)) * i
-                        val y = h - (speed / 120f) * h
-                        if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
-                    }
-
-                    drawPath(
-                        path = path,
-                        color = accentColor,
-                        style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round)
+                } else {
+                    Text(
+                        text = "Sin suficientes muestras GPS para graficar velocidad.",
+                        fontSize = 12.sp,
+                        color = textSecondary
                     )
                 }
 
@@ -512,8 +627,8 @@ fun TripDetailView(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text("00:00:00", fontSize = 10.sp, color = textSecondary)
-                    Text("00:21:37", fontSize = 10.sp, color = textSecondary)
+                    Text("Inicio", fontSize = 10.sp, color = textSecondary)
+                    Text("${trip.gpsPointsCount} pts", fontSize = 10.sp, color = textSecondary)
                     Text(trip.totalTimeText, fontSize = 10.sp, color = textSecondary)
                 }
             }

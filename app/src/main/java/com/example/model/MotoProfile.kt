@@ -1,17 +1,39 @@
 package com.example.model
 
 data class MotoProfile(
-    val id: String = "moto_rt250",
-    val nickname: String = "RUTH",
-    val brandModel: String = "RT250 SPORT",
-    val plateNumber: String = "94MZB1",
-    val currentOdometerKm: Double = 1250.0,
+    val id: String = "",
+    val nickname: String = "",
+    val brandModel: String = "",
+    val plateNumber: String = "",
+    val currentOdometerKm: Double = 0.0,
     val themeMode: VisualThemeMode = VisualThemeMode.CYBER_CYAN,
     val isDarkMode: Boolean = true,
     val graphicStyle: BikeGraphicStyle = BikeGraphicStyle.TRANSPARENT_STUDIO_PNG,
     val customImageUri: String? = null,
-    val glowColorHex: String = "#00F0FF"
+    val glowColorHex: String = "#00F0FF",
+    val isConfigured: Boolean = false
 ) {
     val badgeLabel: String
-        get() = if (brandModel.contains("RT", ignoreCase = true)) "RT250" else brandModel.substringAfterLast(" ", "RT250").take(6)
+        get() = when {
+            !isConfigured -> "Sin moto"
+            nickname.isNotBlank() -> nickname.take(8)
+            brandModel.isNotBlank() -> brandModel.substringAfterLast(" ", brandModel).take(8)
+            else -> "Mi Moto"
+        }
+
+    companion object {
+        fun unconfigured(
+            isDarkMode: Boolean = true,
+            themeMode: VisualThemeMode = VisualThemeMode.CYBER_CYAN
+        ) = MotoProfile(
+            id = "",
+            nickname = "",
+            brandModel = "",
+            plateNumber = "",
+            currentOdometerKm = 0.0,
+            themeMode = themeMode,
+            isDarkMode = isDarkMode,
+            isConfigured = false
+        )
+    }
 }

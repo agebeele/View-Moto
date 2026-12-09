@@ -62,6 +62,8 @@ import com.example.ui.theme.SafeGreen
 @Composable
 fun EmergencyContactsDialog(
     contacts: List<EmergencyContact>,
+    lastKnownLat: Double? = null,
+    lastKnownLon: Double? = null,
     onDismiss: () -> Unit,
     onAddContact: (name: String, phone: String, relationship: String, isPrimary: Boolean) -> Unit = { _, _, _, _ -> },
     onUpdateContact: (EmergencyContact) -> Unit = {},
@@ -94,12 +96,16 @@ fun EmergencyContactsDialog(
 
     fun sendSosLocationSms() {
         val primaryPhone = contacts.firstOrNull { it.isPrimary }?.phone ?: contacts.firstOrNull()?.phone ?: "911"
+        val hasCoords = lastKnownLat != null && lastKnownLon != null && (lastKnownLat != 0.0 || lastKnownLon != 0.0)
+        val smsBody = if (hasCoords) {
+            val coordsText = String.format(java.util.Locale.US, "%.5f,%.5f", lastKnownLat, lastKnownLon)
+            "¡ALERTA SOS MOTODASH! Requiero asistencia inmediata en moto. Coordenadas GPS: $coordsText. Ver mapa: https://maps.google.com/?q=$coordsText"
+        } else {
+            "¡ALERTA SOS MOTODASH! Requiero asistencia inmediata en moto. Por favor comunícate conmigo."
+        }
         val intent = Intent(Intent.ACTION_SENDTO).apply {
             data = Uri.parse("smsto:$primaryPhone")
-            putExtra(
-                "sms_body",
-                "¡ALERTA SOS MOTODASH! Requiero asistencia inmediata en moto. Coordenadas GPS: 19.4326,-99.1332. Ver mapa: https://maps.google.com/?q=19.4326,-99.1332"
-            )
+            putExtra("sms_body", smsBody)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         try {
@@ -199,7 +205,11 @@ fun EmergencyContactsDialog(
                 }
 
                 Text(
-                    text = "Toca un contacto o presiona \"Editar\" para cambiar nombre, teléfono o parentesco.",
+                    text = if (contacts.isEmpty()) {
+                        "Aún no tienes contactos de emergencia. Toca '+ Agregar' arriba para registrar a un familiar o auxilio vial."
+                    } else {
+                        "Toca un contacto o presiona \"Editar\" para cambiar nombre, teléfono o parentesco."
+                    },
                     fontSize = 11.sp,
                     color = secondaryText,
                     lineHeight = 15.sp
@@ -212,6 +222,40 @@ fun EmergencyContactsDialog(
                         .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    if (contacts.isEmpty()) {
+                        Card(
+                            shape = RoundedCornerShape(12.dp),
+                            colors = CardDefaults.cardColors(containerColor = subtleBg),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .border(1.dp, AlertRed.copy(alpha = 0.4f), RoundedCornerShape(12.dp))
+                                .clickable {
+                                    formName = ""
+                                    formPhone = ""
+                                    formRelation = ""
+                                    formIsPrimary = true
+                                    editingContact = null
+                                    isAddingNew = true
+                                }
+                                .testTag("empty_emergency_contacts_card")
+                        ) {
+                            Column(modifier = Modifier.padding(14.dp)) {
+                                Text(
+                                    text = "Sin contactos guardados",
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = primaryText
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = "Toca aquí para registrar tu primer contacto SOS.",
+                                    fontSize = 12.sp,
+                                    color = AlertRed,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
+                    }
                     contacts.forEach { contact ->
                         val openEditor = {
                             editingContact = contact

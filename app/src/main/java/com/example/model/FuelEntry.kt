@@ -10,7 +10,7 @@ data class FuelEntry(
 )
 
 data class FuelStats(
-    val estimatedEfficiencyKmPerL: Double = 26.3,
-    val lastOdometer: Double = 3769.2,
-    val averageFuelPricePerLiter: Double = 24.60
+    val estimatedEfficiencyKmPerL: Double = 0.0,
+    val lastOdometer: Double = 0.0,
+    val averageFuelPricePerLiter: Double = 0.0
 )

@@ -38,7 +38,9 @@ data class ActiveTripState(
     val totalSeconds: Long = 0L,
     val avgSpeedKmh: Int = 0,
     val headingDegrees: Float = 0f,
-    val currentStreet: String = "Av. Insurgentes Sur",
-    val nextTurnInstruction: String = "En 200m doble a la derecha",
-    val gpsCoordinates: List<RoutePoint> = emptyList()
+    val currentStreet: String = "En espera de GPS",
+    val nextTurnInstruction: String = "Grabando trayecto en tiempo real",
+    val gpsCoordinates: List<RoutePoint> = emptyList(),
+    val hasGpsSignal: Boolean = false,
+    val gpsErrorMessage: String? = null
 )

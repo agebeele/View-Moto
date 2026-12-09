@@ -80,6 +80,11 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        viewModel.refreshSpotifyPlayback()
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
@@ -119,6 +124,7 @@ fun MainAppContent(viewModel: MotoDashboardViewModel) {
     val showEmergencyDialog by viewModel.showEmergencyDialog.collectAsState()
     val pdfSuccessToast by viewModel.pdfExportSuccessToast.collectAsState()
     val voiceFeedback by viewModel.voiceAssistant.lastVoiceFeedback.collectAsState()
+    val isVoiceMuted by viewModel.isVoiceMuted.collectAsState()
 
     // Spotify State
     val showSpotifyScreen by viewModel.showSpotifyScreen.collectAsState()
@@ -128,13 +134,20 @@ fun MainAppContent(viewModel: MotoDashboardViewModel) {
     val spotifyAccounts by viewModel.spotifyAccounts.collectAsState()
     val spotifyIsAuthenticating by viewModel.spotifyIsAuthenticating.collectAsState()
     val spotifyAuthError by viewModel.spotifyAuthError.collectAsState()
+    val spotifyPlaybackStatus by viewModel.spotifyPlaybackStatus.collectAsState()
 
     val accentColor = MaterialTheme.colorScheme.primary
 
     // Request permissions for Location, Audio and Notifications
     val permissionsLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
-    ) { _ -> }
+    ) { grants ->
+        val locationGranted = grants[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+            grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+        if (locationGranted && activeTrip.isRiding) {
+            viewModel.startRealGpsRide()
+        }
+    }
 
     LaunchedEffect(Unit) {
         val permissions = mutableListOf(
@@ -188,17 +201,35 @@ fun MainAppContent(viewModel: MotoDashboardViewModel) {
                             latestTrip = tripHistory.firstOrNull(),
                             mediaState = mediaState,
                             customBikeBitmap = customBikeBitmap,
-                            onToggleRide = { viewModel.toggleRide() },
+                            isVoiceMuted = isVoiceMuted,
+                            hasEmergencyContacts = emergencyContacts.isNotEmpty(),
+                            configuredIntervalsCount = componentIntervals.count { it.isConfigured },
+                            isSpotifyConnected = spotifyCurrentUser.isConnected,
+                            onToggleRide = {
+                                val startingRide = !activeTrip.isRiding
+                                viewModel.toggleRide()
+                                if (startingRide && !viewModel.hasLocationPermission()) {
+                                    permissionsLauncher.launch(
+                                        arrayOf(
+                                            Manifest.permission.ACCESS_FINE_LOCATION,
+                                            Manifest.permission.ACCESS_COARSE_LOCATION
+                                        )
+                                    )
+                                }
+                            },
                             onVoiceClick = { viewModel.setVoiceDialogVisible(true) },
                             onEmergencyClick = { viewModel.setEmergencyDialogVisible(true) },
                             onToggleMedia = { viewModel.toggleMedia() },
                             onNextTrack = { viewModel.nextMediaTrack() },
                             onOpenSpotify = { viewModel.setSpotifyScreenVisible(true) },
                             onOpenBikeSelector = { viewModel.setBikeSelectorVisible(true) },
-                            onToggleThemeMode = { viewModel.toggleDarkMode() }
+                            onGoToMaintenance = { viewModel.selectTab(2) },
+                            onToggleThemeMode = { viewModel.toggleDarkMode() },
+                            onToggleVoiceMute = { viewModel.toggleVoiceMute() }
                         )
                         1 -> TripsScreen(
-                            tripHistory = tripHistory
+                            tripHistory = tripHistory,
+                            onStartRideFromCockpit = { viewModel.selectTab(0) }
                         )
                         2 -> MaintenanceScreen(
                             profile = profile,
@@ -210,7 +241,12 @@ fun MainAppContent(viewModel: MotoDashboardViewModel) {
                             onSearchQueryChange = { viewModel.setSearchQuery(it) },
                             onCategorySelect = { viewModel.setServiceCategory(it) },
                             onUpdateOdometer = { viewModel.updateOdometer(it) },
-                            onAddService = { title, cat, cost, notes -> viewModel.addNewService(title, cat, cost, notes) },
+                            onAddService = { title, cat, cost, notes, date, odoKm ->
+                                viewModel.addNewService(title, cat, cost, notes, date, odoKm)
+                            },
+                            onUpdateComponentService = { id, date, km, intervalKm, addToHistory, cost ->
+                                viewModel.updateComponentService(id, date, km, intervalKm, addToHistory, cost)
+                            },
                             onExportPdf = { viewModel.exportMaintenancePdfReport() },
                             onSendUrgentPushAlert = { viewModel.sendUrgentMaintenancePushNotification() },
                             onClearPdfToast = { viewModel.clearPdfToast() }
@@ -238,7 +274,11 @@ fun MainAppContent(viewModel: MotoDashboardViewModel) {
                             onOpenBikeSelector = { viewModel.setBikeSelectorVisible(true) },
                             onExportPdf = { viewModel.exportMaintenancePdfReport() },
                             onOpenEmergencyDialog = { viewModel.setEmergencyDialogVisible(true) },
-                            onOpenSpotify = { viewModel.setSpotifyScreenVisible(true) }
+                            onOpenSpotify = { viewModel.setSpotifyScreenVisible(true) },
+                            onResetAllData = {
+                                viewModel.resetAllAppData()
+                                Toast.makeText(context, "Datos borrados. Listo para configurar.", Toast.LENGTH_SHORT).show()
+                            }
                         )
                     }
                 }
@@ -269,6 +309,9 @@ fun MainAppContent(viewModel: MotoDashboardViewModel) {
                         isAuthenticating = spotifyIsAuthenticating,
                         authError = spotifyAuthError,
                         onDismissAuthError = { viewModel.clearSpotifyAuthError() },
+                        playbackStatusMessage = spotifyPlaybackStatus,
+                        onDismissPlaybackStatus = { viewModel.clearSpotifyPlaybackStatus() },
+                        onOpenSpotifyApp = { viewModel.openSpotifyApp() },
                         onBack = { viewModel.setSpotifyScreenVisible(false) }
                     )
                 }
@@ -347,8 +390,12 @@ fun MainAppContent(viewModel: MotoDashboardViewModel) {
 
     // Emergency SOS Modal (with Full CRUD)
     if (showEmergencyDialog) {
+        val lastKnownPoint = activeTrip.gpsCoordinates.lastOrNull()
+            ?: tripHistory.firstOrNull()?.routePoints?.lastOrNull()
         EmergencyContactsDialog(
             contacts = emergencyContacts,
+            lastKnownLat = lastKnownPoint?.latitude,
+            lastKnownLon = lastKnownPoint?.longitude,
             onDismiss = { viewModel.setEmergencyDialogVisible(false) },
             onAddContact = { name, phone, rel, primary ->
                 viewModel.addEmergencyContact(name, phone, rel, primary)

@@ -18,7 +18,7 @@ data class ServiceRecord(
     val title: String,
     val costMxn: Double,
     val notes: String = "",
-    val workshopName: String = "Taller Autorizado Italika",
+    val workshopName: String = "",
     val isUrgent: Boolean = false
 )
 
@@ -30,6 +30,8 @@ data class ComponentInterval(
     val intervalKm: Double,
     val lastServiceKm: Double,
     val nextServiceKm: Double,
+    val lastServiceDate: String = "Sin registrar",
     val isUrgent: Boolean = false,
-    val recommendation: String = "Dentro del intervalo"
+    val recommendation: String = "Sin registrar · Toca para ingresar fecha y km",
+    val isConfigured: Boolean = false
 )

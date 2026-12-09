@@ -1,6 +1,11 @@
 package com.example
 
 import com.example.data.MotoRepository
+import com.example.model.BikeGraphicStyle
+import com.example.model.EmergencyContact
+import com.example.model.FuelEntry
+import com.example.model.MotoProfile
+import com.example.model.RoutePoint
 import com.example.model.ServiceCategory
 import com.example.model.ServiceRecord
 import org.junit.Assert.assertEquals
@@ -11,12 +16,19 @@ import org.junit.Test
 class ExampleUnitTest {
 
     @Test
-    fun defaultProfile_isCorrect() {
+    fun freshRepository_startsEmptyAndUnconfigured() {
         val repo = MotoRepository()
         val profile = repo.profile.value
-        assertEquals("RUTH", profile.nickname)
-        assertEquals("RT250 SPORT", profile.brandModel)
-        assertEquals(1250.0, profile.currentOdometerKm, 0.01)
+
+        assertFalse(profile.isConfigured)
+        assertTrue(repo.garage.value.isEmpty())
+        assertTrue(repo.tripHistory.value.isEmpty())
+        assertTrue(repo.serviceHistory.value.isEmpty())
+        assertTrue(repo.fuelHistory.value.isEmpty())
+        assertTrue(repo.emergencyContacts.value.isEmpty())
+        assertEquals(0.0, profile.currentOdometerKm, 0.01)
+        assertEquals(0.0, repo.fuelStats.value.estimatedEfficiencyKmPerL, 0.01)
+        assertTrue(repo.componentIntervals.value.none { it.isConfigured })
     }
 
     @Test
@@ -45,6 +57,7 @@ class ExampleUnitTest {
         assertEquals(initialRecordCount + 1, repo.serviceHistory.value.size)
         val oilInterval = repo.componentIntervals.value.first { it.category == ServiceCategory.ACEITE }
         assertEquals(3955.0, oilInterval.lastServiceKm, 0.1)
+        assertTrue(oilInterval.isConfigured)
     }
 
     @Test
@@ -71,7 +84,7 @@ class ExampleUnitTest {
         val repo = MotoRepository()
         val initialCount = repo.emergencyContacts.value.size
 
-        val added = com.example.model.EmergencyContact(
+        val added = EmergencyContact(
             id = "em_test_1",
             name = "Luis Mecánico",
             phone = "5544332211",
@@ -89,5 +102,103 @@ class ExampleUnitTest {
 
         repo.deleteEmergencyContact("em_test_1")
         assertEquals(initialCount, repo.emergencyContacts.value.size)
+    }
+
+    @Test
+    fun componentServiceDate_andOdometerAutoAdjustsRemainingKm() {
+        val repo = MotoRepository()
+        repo.updateOdometer(3500.0)
+
+        repo.updateComponentService(
+            intervalId = "interval_oil",
+            serviceDate = "01 dic 2026",
+            serviceKm = 2000.0,
+            intervalKm = 3000.0
+        )
+
+        val updatedOil = repo.componentIntervals.value.first { it.id == "interval_oil" }
+        assertEquals("01 dic 2026", updatedOil.lastServiceDate)
+        assertEquals(2000.0, updatedOil.lastServiceKm, 0.01)
+        assertEquals(5000.0, updatedOil.nextServiceKm, 0.01)
+        assertEquals(1500.0, updatedOil.remainingKm, 0.01)
+        assertFalse(updatedOil.isUrgent)
+        assertTrue(updatedOil.isConfigured)
+
+        repo.updateOdometer(4800.0)
+        val urgentOil = repo.componentIntervals.value.first { it.id == "interval_oil" }
+        assertEquals(200.0, urgentOil.remainingKm, 0.01)
+        assertTrue(urgentOil.isUrgent)
+    }
+
+    @Test
+    fun gpsTelemetry_accumulatesRoutePointsAndSavesTrip() {
+        val repo = MotoRepository()
+        val initialOdo = repo.profile.value.currentOdometerKm
+        val initialTripCount = repo.tripHistory.value.size
+
+        repo.toggleRide(true)
+        assertTrue(repo.activeTrip.value.isRiding)
+        assertTrue(repo.activeTrip.value.gpsCoordinates.isEmpty())
+
+        repo.updateActiveGpsTelemetry(
+            speedKmh = 35,
+            deltaDistanceKm = 0.015,
+            routePoint = RoutePoint(19.4326, -99.1332, 35f),
+            headingDegrees = 45f,
+            streetName = "Av. Paseo de la Reforma"
+        )
+        repo.incrementRideClock()
+        repo.updateActiveGpsTelemetry(
+            speedKmh = 52,
+            deltaDistanceKm = 0.025,
+            routePoint = RoutePoint(19.4331, -99.1325, 52f),
+            headingDegrees = 48f,
+            streetName = "Av. Paseo de la Reforma"
+        )
+
+        val active = repo.activeTrip.value
+        assertEquals(2, active.gpsCoordinates.size)
+        assertEquals(52, active.peakSpeedKmh)
+        assertEquals("Av. Paseo de la Reforma", active.currentStreet)
+        assertTrue(active.hasGpsSignal)
+
+        repo.toggleRide(false)
+        assertFalse(repo.activeTrip.value.isRiding)
+        assertEquals(initialTripCount + 1, repo.tripHistory.value.size)
+
+        val savedTrip = repo.tripHistory.value.first()
+        assertEquals(2, savedTrip.routePoints.size)
+        assertEquals(19.4326, savedTrip.startLat, 0.0001)
+        assertEquals(-99.1325, savedTrip.endLon, 0.0001)
+        assertEquals(initialOdo + 0.04, repo.profile.value.currentOdometerKm, 0.001)
+    }
+
+    @Test
+    fun resetAllAppData_clearsUserDataAndRestoresCleanState() {
+        val repo = MotoRepository()
+        repo.addMotorcycle(
+            MotoProfile(
+                id = "m_1",
+                nickname = "TORMENTA",
+                brandModel = "MT-07",
+                plateNumber = "XYZ123",
+                currentOdometerKm = 4200.0,
+                graphicStyle = BikeGraphicStyle.TRANSPARENT_STUDIO_PNG,
+                isConfigured = true
+            )
+        )
+        repo.addFuelEntry(FuelEntry("f1", "Hoy", 8.0, 200.0, 4200.0))
+        repo.addEmergencyContact(EmergencyContact("e1", "Familiar", "5511223344", "Hermano", true))
+
+        assertTrue(repo.profile.value.isConfigured)
+        assertEquals(1, repo.garage.value.size)
+
+        repo.resetAllAppData()
+
+        assertFalse(repo.profile.value.isConfigured)
+        assertTrue(repo.garage.value.isEmpty())
+        assertTrue(repo.fuelHistory.value.isEmpty())
+        assertTrue(repo.emergencyContacts.value.isEmpty())
+        assertTrue(repo.componentIntervals.value.none { it.isConfigured })
     }
 }

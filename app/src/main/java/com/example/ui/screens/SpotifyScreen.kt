@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -28,6 +29,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ErrorOutline
@@ -45,6 +47,7 @@ import androidx.compose.material.icons.filled.RepeatOne
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
+import androidx.compose.material.icons.filled.SpeakerGroup
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -101,6 +104,9 @@ fun SpotifyScreen(
     isAuthenticating: Boolean = false,
     authError: String? = null,
     onDismissAuthError: () -> Unit = {},
+    playbackStatusMessage: String? = null,
+    onDismissPlaybackStatus: () -> Unit = {},
+    onOpenSpotifyApp: () -> Unit = {},
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -281,6 +287,66 @@ fun SpotifyScreen(
                                     contentDescription = "Repetir",
                                     tint = if (playbackState.isRepeat) SpotifyGreen else primaryText
                                 )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.SpeakerGroup,
+                                    contentDescription = null,
+                                    tint = if (playbackState.activeDeviceName != null) SpotifyGreen else secondaryText,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = playbackState.activeDeviceName?.let { "Reproductor: $it" }
+                                        ?: "Sin reproductor activo · Abre Spotify primero",
+                                    fontSize = 11.sp,
+                                    color = if (playbackState.activeDeviceName != null) SpotifyGreen else secondaryText,
+                                    maxLines = 1
+                                )
+                            }
+
+                            Spacer(modifier = Modifier.width(8.dp))
+
+                            Surface(
+                                color = subtleSurface,
+                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(1.dp, SpotifyGreen.copy(alpha = 0.6f)),
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable { onOpenSpotifyApp() }
+                                    .testTag("open_spotify_app_button")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                                        contentDescription = "Abrir Spotify",
+                                        tint = SpotifyGreen,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Text(
+                                        text = "Abrir Spotify",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = SpotifyGreen
+                                    )
+                                }
                             }
                         }
                     }
@@ -638,6 +704,54 @@ fun SpotifyScreen(
                             Icon(
                                 imageVector = Icons.Default.Close,
                                 contentDescription = "Cerrar aviso",
+                                tint = secondaryText,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (!playbackStatusMessage.isNullOrBlank()) {
+                Surface(
+                    color = SpotifyGreen.copy(alpha = 0.12f),
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, SpotifyGreen.copy(alpha = 0.55f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp)
+                        .testTag("spotify_playback_status_banner")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.SpeakerGroup,
+                                contentDescription = null,
+                                tint = SpotifyGreen,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = playbackStatusMessage,
+                                fontSize = 12.sp,
+                                color = primaryText,
+                                lineHeight = 16.sp
+                            )
+                        }
+                        IconButton(
+                            onClick = onDismissPlaybackStatus,
+                            modifier = Modifier.size(32.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = "Cerrar mensaje",
                                 tint = secondaryText,
                                 modifier = Modifier.size(16.dp)
                             )

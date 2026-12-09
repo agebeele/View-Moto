@@ -3,9 +3,6 @@ package com.example.service
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
-import android.media.AudioAttributes
-import android.media.AudioFormat
-import android.media.AudioTrack
 import android.net.Uri
 import android.util.Base64
 import com.example.BuildConfig
@@ -25,19 +22,20 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.FormBody
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
 import org.json.JSONObject
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.concurrent.TimeUnit
-import kotlin.math.sin
 
 class SpotifyMusicService(private val context: Context) {
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var playbackTickerJob: Job? = null
-    private var audioToneJob: Job? = null
 
     private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
@@ -55,6 +53,9 @@ class SpotifyMusicService(private val context: Context) {
 
     private val _lastAuthError = MutableStateFlow<String?>(null)
     val lastAuthError: StateFlow<String?> = _lastAuthError.asStateFlow()
+
+    private val _playbackStatusMessage = MutableStateFlow<String?>(null)
+    val playbackStatusMessage: StateFlow<String?> = _playbackStatusMessage.asStateFlow()
 
     private val _accessToken = MutableStateFlow<String?>(null)
     val accessToken: StateFlow<String?> = _accessToken.asStateFlow()
@@ -113,6 +114,10 @@ class SpotifyMusicService(private val context: Context) {
 
     fun clearAuthError() {
         _lastAuthError.value = null
+    }
+
+    fun clearPlaybackStatus() {
+        _playbackStatusMessage.value = null
     }
 
     /**
@@ -350,65 +355,47 @@ class SpotifyMusicService(private val context: Context) {
                     listOf(authenticatedUser) + list.filter { it.id != id }.map { it.copy(isConnected = false) }
                 }
 
-                // Fetch User's Liked Songs
-                val tracksRequest = Request.Builder()
-                    .url("https://api.spotify.com/v1/me/tracks?limit=30")
-                    .header("Authorization", "Bearer $token")
-                    .header("Accept", "application/json")
-                    .build()
-
-                val tracksResponse = withContext(Dispatchers.IO) {
-                    httpClient.newCall(tracksRequest).execute()
-                }
-
-                if (tracksResponse.isSuccessful) {
-                    val tracksBody = tracksResponse.body?.string() ?: "{}"
-                    val tracksJson = JSONObject(tracksBody)
-                    val items = tracksJson.optJSONArray("items")
-
-                    if (items != null && items.length() > 0) {
-                        val parsedTracks = mutableListOf<SpotifyTrack>()
-                        for (i in 0 until items.length()) {
-                            val item = items.getJSONObject(i)
-                            val trackObj = item.optJSONObject("track") ?: continue
-                            val trackId = trackObj.optString("id", "track_$i")
-                            val title = trackObj.optString("name", "Pista $i")
-                            val durationMs = trackObj.optLong("duration_ms", 180000L)
-                            val albumObj = trackObj.optJSONObject("album")
-                            val albumName = albumObj?.optString("name") ?: "Álbum"
-
-                            val artistsArr = trackObj.optJSONArray("artists")
-                            val artistName = if (artistsArr != null && artistsArr.length() > 0) {
-                                artistsArr.getJSONObject(0).optString("name", "Artista")
-                            } else "Artista"
-
-                            val colors = listOf("#1DB954", "#E11D48", "#2563EB", "#7928CA", "#EA580C", "#16A34A")
-                            val color = colors[i % colors.size]
-
-                            parsedTracks.add(
-                                SpotifyTrack(
-                                    id = trackId,
-                                    title = title,
-                                    artist = artistName,
-                                    album = albumName,
-                                    durationSeconds = (durationMs / 1000).toInt().coerceAtLeast(1),
-                                    isLiked = true,
-                                    albumCoverColorHex = color,
-                                    genre = "Spotify Liked"
-                                )
-                            )
-                        }
-                        if (parsedTracks.isNotEmpty()) {
-                            _likedTracks.value = parsedTracks
-                            _playbackState.update { it.copy(currentTrack = parsedTracks[0]) }
-                        }
-                    }
-                }
+                fetchLikedTracksInternal(token)
             } else {
-                _lastAuthError.value = "Error al autenticar perfil de Spotify (${profileResponse.code}). Vuelve a iniciar sesión."
-                if (profileResponse.code == 401) {
-                    prefs.edit().remove(KEY_ACCESS_TOKEN).apply()
+                val statusCode = profileResponse.code
+                val rawErrorBody = profileResponse.body?.string()
+                val errDetail = parseSpotifyApiError(rawErrorBody)
+
+                // If /v1/me returned 403, try /v1/me/tracks directly before failing
+                if (statusCode == 403 && fetchLikedTracksInternal(token)) {
+                    val fallbackUser = SpotifyUser(
+                        id = "spotify_connected",
+                        username = "spotify",
+                        displayName = "Usuario Spotify",
+                        email = "Sesión autorizada",
+                        plan = "Spotify OAuth",
+                        isConnected = true
+                    )
+                    _currentUser.value = fallbackUser
+                    _accounts.update { list ->
+                        listOf(fallbackUser) + list.filter { it.id != fallbackUser.id }.map { it.copy(isConnected = false) }
+                    }
+                    return
+                }
+
+                if (statusCode == 401 || statusCode == 403) {
+                    prefs.edit()
+                        .remove(KEY_ACCESS_TOKEN)
+                        .remove(KEY_REFRESH_TOKEN)
+                        .apply()
                     _accessToken.value = null
+                }
+
+                _lastAuthError.value = if (statusCode == 403) {
+                    val detailSuffix = if (errDetail.isNotBlank()) " ($errDetail)" else ""
+                    "Spotify rechazó el acceso (403)$detailSuffix. " +
+                        "En Spotify Developer Dashboard → tu app → Settings verifica: " +
+                        "1) Agrega tu correo de Spotify en 'User Management', " +
+                        "2) Marca 'Web API' en APIs utilizadas, y " +
+                        "3) La cuenta dueña del Dashboard debe tener Spotify Premium activo (regla 2026)."
+                } else {
+                    val detailSuffix = if (errDetail.isNotBlank()) ": $errDetail" else ""
+                    "Error al autenticar perfil de Spotify ($statusCode)$detailSuffix. Vuelve a iniciar sesión."
                 }
             }
         } catch (e: Exception) {
@@ -416,6 +403,83 @@ class SpotifyMusicService(private val context: Context) {
         } finally {
             _isAuthenticating.value = false
         }
+    }
+
+    private suspend fun fetchLikedTracksInternal(token: String): Boolean {
+        val allTracks = mutableListOf<SpotifyTrack>()
+        val seenIds = mutableSetOf<String>()
+        val colors = listOf("#1DB954", "#E11D48", "#2563EB", "#7928CA", "#EA580C", "#16A34A")
+        var nextUrl: String? = "https://api.spotify.com/v1/me/tracks?limit=50&offset=0"
+        var pageCount = 0
+
+        while (!nextUrl.isNullOrBlank() && pageCount < 100) {
+            val tracksRequest = Request.Builder()
+                .url(nextUrl)
+                .header("Authorization", "Bearer $token")
+                .header("Accept", "application/json")
+                .build()
+
+            val tracksResponse = withContext(Dispatchers.IO) {
+                httpClient.newCall(tracksRequest).execute()
+            }
+
+            if (!tracksResponse.isSuccessful) {
+                tracksResponse.close()
+                if (pageCount == 0) return false
+                break
+            }
+
+            val tracksBody = tracksResponse.body?.string() ?: "{}"
+            val tracksJson = JSONObject(tracksBody)
+            val items = tracksJson.optJSONArray("items")
+
+            if (items != null && items.length() > 0) {
+                for (i in 0 until items.length()) {
+                    val item = items.optJSONObject(i) ?: continue
+                    val trackObj = item.optJSONObject("track") ?: continue
+                    val rawId = trackObj.optString("id")
+                    val trackId = if (rawId.isNotBlank() && rawId != "null") rawId else "track_${allTracks.size}"
+                    if (!seenIds.add(trackId)) continue
+
+                    val title = trackObj.optString("name", "Pista ${allTracks.size + 1}")
+                    val durationMs = trackObj.optLong("duration_ms", 180000L)
+                    val albumObj = trackObj.optJSONObject("album")
+                    val albumName = albumObj?.optString("name") ?: "Álbum"
+
+                    val artistsArr = trackObj.optJSONArray("artists")
+                    val artistName = if (artistsArr != null && artistsArr.length() > 0) {
+                        artistsArr.getJSONObject(0).optString("name", "Artista")
+                    } else "Artista"
+
+                    val colorIdx = allTracks.size
+                    allTracks.add(
+                        SpotifyTrack(
+                            id = trackId,
+                            title = title,
+                            artist = artistName,
+                            album = albumName,
+                            durationSeconds = (durationMs / 1000).toInt().coerceAtLeast(1),
+                            isLiked = true,
+                            albumCoverColorHex = colors[colorIdx % colors.size],
+                            genre = "Spotify Liked"
+                        )
+                    )
+                }
+
+                if (allTracks.isNotEmpty()) {
+                    _likedTracks.value = allTracks.toList()
+                    if (pageCount == 0 && _playbackState.value.currentTrack.id == placeholderTrack.id) {
+                        _playbackState.update { it.copy(currentTrack = allTracks[0]) }
+                    }
+                }
+            }
+
+            nextUrl = tracksJson.optString("next").takeIf { it.isNotBlank() && it != "null" }
+            pageCount++
+        }
+
+        syncPlaybackStateInternal(token)
+        return true
     }
 
     private suspend fun tryRefreshAccessToken(): String? {
@@ -458,7 +522,233 @@ class SpotifyMusicService(private val context: Context) {
         }
     }
 
+    fun refreshPlaybackState() {
+        val token = _accessToken.value ?: return
+        if (!_currentUser.value.isConnected) return
+        serviceScope.launch {
+            syncPlaybackStateInternal(token)
+        }
+    }
+
+    private suspend fun resolveActiveDevice(token: String): Pair<String?, String?> {
+        return try {
+            val request = Request.Builder()
+                .url("https://api.spotify.com/v1/me/player/devices")
+                .header("Authorization", "Bearer $token")
+                .header("Accept", "application/json")
+                .build()
+            val response = withContext(Dispatchers.IO) {
+                httpClient.newCall(request).execute()
+            }
+            if (!response.isSuccessful) {
+                response.close()
+                return null to null
+            }
+            val json = JSONObject(response.body?.string() ?: "{}")
+            val devices = json.optJSONArray("devices") ?: return null to null
+            var bestId: String? = null
+            var bestName: String? = null
+            var smartphoneFound = false
+            for (i in 0 until devices.length()) {
+                val dev = devices.optJSONObject(i) ?: continue
+                val id = dev.optString("id").takeIf { it.isNotBlank() && it != "null" } ?: continue
+                val name = dev.optString("name", "Spotify").ifBlank { "Spotify" }
+                val isActive = dev.optBoolean("is_active", false)
+                val type = dev.optString("type", "")
+                if (isActive) {
+                    return id to name
+                }
+                if (type.equals("Smartphone", ignoreCase = true) && !smartphoneFound) {
+                    bestId = id
+                    bestName = name
+                    smartphoneFound = true
+                } else if (bestId == null) {
+                    bestId = id
+                    bestName = name
+                }
+            }
+            bestId to bestName
+        } catch (_: Exception) {
+            null to null
+        }
+    }
+
+    private suspend fun syncPlaybackStateInternal(token: String) {
+        try {
+            val request = Request.Builder()
+                .url("https://api.spotify.com/v1/me/player")
+                .header("Authorization", "Bearer $token")
+                .header("Accept", "application/json")
+                .build()
+            val response = withContext(Dispatchers.IO) {
+                httpClient.newCall(request).execute()
+            }
+
+            if (response.code == 204) {
+                response.close()
+                val (_, deviceName) = resolveActiveDevice(token)
+                _playbackState.update { it.copy(activeDeviceName = deviceName) }
+                return
+            }
+
+            if (!response.isSuccessful) {
+                response.close()
+                return
+            }
+
+            val json = JSONObject(response.body?.string() ?: "{}")
+            val isPlaying = json.optBoolean("is_playing", false)
+            val progressSec = (json.optLong("progress_ms", 0L) / 1000L).toInt().coerceAtLeast(0)
+            val shuffleState = json.optBoolean("shuffle_state", _playbackState.value.isShuffle)
+            val repeatStr = json.optString("repeat_state", "off")
+            val deviceName = json.optJSONObject("device")?.optString("name")
+                ?.takeIf { it.isNotBlank() && it != "null" }
+
+            val itemObj = json.optJSONObject("item")
+            val syncedTrack = if (itemObj != null) {
+                val id = itemObj.optString("id", _playbackState.value.currentTrack.id)
+                val existing = _likedTracks.value.find { it.id == id }
+                existing ?: run {
+                    val title = itemObj.optString("name", _playbackState.value.currentTrack.title)
+                    val durationSec = (itemObj.optLong("duration_ms", 180000L) / 1000L).toInt().coerceAtLeast(1)
+                    val albumName = itemObj.optJSONObject("album")?.optString("name") ?: "Spotify"
+                    val artistsArr = itemObj.optJSONArray("artists")
+                    val artistName = if (artistsArr != null && artistsArr.length() > 0) {
+                        artistsArr.getJSONObject(0).optString("name", "Artista")
+                    } else "Artista"
+                    SpotifyTrack(
+                        id = id,
+                        title = title,
+                        artist = artistName,
+                        album = albumName,
+                        durationSeconds = durationSec,
+                        isLiked = false,
+                        albumCoverColorHex = "#1DB954",
+                        genre = "Spotify"
+                    )
+                }
+            } else {
+                _playbackState.value.currentTrack
+            }
+
+            _playbackState.update {
+                it.copy(
+                    currentTrack = syncedTrack,
+                    isPlaying = isPlaying,
+                    positionSeconds = progressSec.coerceAtMost(syncedTrack.durationSeconds),
+                    isShuffle = shuffleState,
+                    isRepeat = repeatStr != "off",
+                    activeDeviceName = deviceName
+                )
+            }
+            if (isPlaying) {
+                startPlaybackTicker()
+            } else {
+                playbackTickerJob?.cancel()
+                playbackTickerJob = null
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    private suspend fun executePlayerRequest(
+        method: String,
+        url: String,
+        jsonBody: String? = null,
+        allowRefresh: Boolean = true
+    ): Pair<Int, String> {
+        val token = _accessToken.value ?: return 401 to "Sesión no iniciada"
+        val body = jsonBody?.toRequestBody("application/json; charset=utf-8".toMediaType())
+            ?: if (method == "PUT" || method == "POST") ByteArray(0).toRequestBody(null) else null
+
+        val builder = Request.Builder()
+            .url(url)
+            .header("Authorization", "Bearer $token")
+            .header("Accept", "application/json")
+
+        when (method) {
+            "PUT" -> builder.put(body ?: ByteArray(0).toRequestBody(null))
+            "POST" -> builder.post(body ?: ByteArray(0).toRequestBody(null))
+            else -> builder.get()
+        }
+
+        val response = withContext(Dispatchers.IO) {
+            httpClient.newCall(builder.build()).execute()
+        }
+        val code = response.code
+        val errText = if (response.isSuccessful) {
+            response.close()
+            ""
+        } else {
+            parseSpotifyApiError(response.body?.string())
+        }
+
+        if (code == 401 && allowRefresh) {
+            val refreshed = tryRefreshAccessToken()
+            if (refreshed != null) {
+                return executePlayerRequest(method, url, jsonBody, allowRefresh = false)
+            }
+        }
+        return code to errText
+    }
+
+    fun openSpotifyApp(trackId: String? = null) {
+        val cleanTrackId = trackId?.takeIf { it.isNotBlank() && it != "sp_welcome" }
+        val spotifyUri = if (cleanTrackId != null) {
+            Uri.parse("spotify:track:$cleanTrackId")
+        } else {
+            Uri.parse("spotify:")
+        }
+
+        try {
+            val appIntent = Intent(Intent.ACTION_VIEW, spotifyUri).apply {
+                setPackage(SPOTIFY_PACKAGE_NAME)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(appIntent)
+            return
+        } catch (_: Exception) {
+        }
+
+        try {
+            val launchIntent = context.packageManager.getLaunchIntentForPackage(SPOTIFY_PACKAGE_NAME)?.apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            if (launchIntent != null) {
+                context.startActivity(launchIntent)
+                return
+            }
+        } catch (_: Exception) {
+        }
+
+        try {
+            val webUrl = if (cleanTrackId != null) {
+                "https://open.spotify.com/track/$cleanTrackId"
+            } else {
+                "https://open.spotify.com/"
+            }
+            val webIntent = Intent(Intent.ACTION_VIEW, Uri.parse(webUrl)).apply {
+                addCategory(Intent.CATEGORY_BROWSABLE)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(webIntent)
+        } catch (_: ActivityNotFoundException) {
+            _playbackStatusMessage.value =
+                "Instala la app oficial de Spotify en tu teléfono para reproducir audio real."
+        } catch (_: Exception) {
+            _playbackStatusMessage.value =
+                "No se pudo abrir la app de Spotify en este dispositivo."
+        }
+    }
+
     fun playTrack(track: SpotifyTrack) {
+        _playbackStatusMessage.value = null
+        val token = _accessToken.value
+        if (!_currentUser.value.isConnected || token.isNullOrBlank()) {
+            openSpotifyLoginInBrowser()
+            return
+        }
+
         _playbackState.update {
             it.copy(
                 currentTrack = track,
@@ -467,24 +757,136 @@ class SpotifyMusicService(private val context: Context) {
             )
         }
         startPlaybackTicker()
-        playAudioChime()
+
+        if (track.id == "sp_welcome") {
+            openSpotifyApp(null)
+            return
+        }
+
+        serviceScope.launch {
+            val (deviceId, deviceName) = resolveActiveDevice(token)
+            val playUrl = if (deviceId != null) {
+                "https://api.spotify.com/v1/me/player/play?device_id=${Uri.encode(deviceId)}"
+            } else {
+                "https://api.spotify.com/v1/me/player/play"
+            }
+            val payload = JSONObject().put("uris", JSONArray().put("spotify:track:${track.id}")).toString()
+            val (code, errMsg) = executePlayerRequest("PUT", playUrl, payload)
+
+            if (code in 200..299) {
+                _playbackState.update {
+                    it.copy(
+                        isPlaying = true,
+                        activeDeviceName = deviceName ?: it.activeDeviceName ?: "Spotify Connect"
+                    )
+                }
+                _playbackStatusMessage.value = null
+            } else if (code == 404 || errMsg.contains("No active device", ignoreCase = true)) {
+                _playbackState.update { it.copy(activeDeviceName = null) }
+                _playbackStatusMessage.value =
+                    "No había un dispositivo Spotify activo. Abriendo «${track.title}» en la app de Spotify..."
+                withContext(Dispatchers.Main) {
+                    openSpotifyApp(track.id)
+                }
+            } else if (code == 403) {
+                _playbackStatusMessage.value =
+                    "Spotify requiere abrir la app para reproducir en esta cuenta. Abriendo «${track.title}»..."
+                withContext(Dispatchers.Main) {
+                    openSpotifyApp(track.id)
+                }
+            } else {
+                _playbackState.update { it.copy(isPlaying = false) }
+                playbackTickerJob?.cancel()
+                playbackTickerJob = null
+                _playbackStatusMessage.value =
+                    "No se pudo iniciar la reproducción ($code): ${errMsg.ifBlank { "error de Spotify" }}"
+            }
+        }
     }
 
     fun togglePlayPause() {
-        val nextPlaying = !_playbackState.value.isPlaying
+        val token = _accessToken.value
+        if (!_currentUser.value.isConnected || token.isNullOrBlank()) {
+            openSpotifyLoginInBrowser()
+            return
+        }
+
+        val currentlyPlaying = _playbackState.value.isPlaying
+        val nextPlaying = !currentlyPlaying
+        val currentTrack = _playbackState.value.currentTrack
+
+        if (nextPlaying && currentTrack.id == "sp_welcome") {
+            val first = _likedTracks.value.firstOrNull()
+            if (first != null) {
+                playTrack(first)
+            } else {
+                openSpotifyApp(null)
+            }
+            return
+        }
+
         _playbackState.update { it.copy(isPlaying = nextPlaying) }
         if (nextPlaying) {
             startPlaybackTicker()
-            playAudioChime()
         } else {
             playbackTickerJob?.cancel()
             playbackTickerJob = null
+        }
+
+        serviceScope.launch {
+            val (deviceId, deviceName) = resolveActiveDevice(token)
+            val deviceQuery = if (deviceId != null) "?device_id=${Uri.encode(deviceId)}" else ""
+            if (nextPlaying) {
+                val payload = if (deviceId == null && currentTrack.id != "sp_welcome") {
+                    JSONObject().put("uris", JSONArray().put("spotify:track:${currentTrack.id}")).toString()
+                } else {
+                    "{}"
+                }
+                val (code, errMsg) = executePlayerRequest(
+                    "PUT",
+                    "https://api.spotify.com/v1/me/player/play$deviceQuery",
+                    payload
+                )
+                if (code in 200..299) {
+                    _playbackState.update {
+                        it.copy(
+                            isPlaying = true,
+                            activeDeviceName = deviceName ?: it.activeDeviceName ?: "Spotify Connect"
+                        )
+                    }
+                    _playbackStatusMessage.value = null
+                } else if (code == 404 || code == 403 || errMsg.contains("No active device", ignoreCase = true)) {
+                    _playbackStatusMessage.value =
+                        "Abriendo Spotify en tu teléfono para continuar la música..."
+                    withContext(Dispatchers.Main) {
+                        openSpotifyApp(currentTrack.id)
+                    }
+                }
+            } else {
+                val (code, _) = executePlayerRequest(
+                    "PUT",
+                    "https://api.spotify.com/v1/me/player/pause$deviceQuery",
+                    null
+                )
+                if (code == 404) {
+                    _playbackState.update { it.copy(activeDeviceName = null) }
+                }
+            }
         }
     }
 
     fun nextTrack() {
         val tracks = _likedTracks.value
-        if (tracks.isEmpty()) return
+        if (tracks.isEmpty()) {
+            serviceScope.launch {
+                val (code, _) = executePlayerRequest("POST", "https://api.spotify.com/v1/me/player/next", null)
+                if (code in 200..299) {
+                    delay(400L)
+                    _accessToken.value?.let { syncPlaybackStateInternal(it) }
+                }
+            }
+            return
+        }
         val currentIndex = tracks.indexOfFirst { it.id == _playbackState.value.currentTrack.id }
         val nextIndex = if (_playbackState.value.isShuffle) {
             (0 until tracks.size).filter { it != currentIndex }.randomOrNull() ?: 0
@@ -496,7 +898,16 @@ class SpotifyMusicService(private val context: Context) {
 
     fun previousTrack() {
         val tracks = _likedTracks.value
-        if (tracks.isEmpty()) return
+        if (tracks.isEmpty()) {
+            serviceScope.launch {
+                val (code, _) = executePlayerRequest("POST", "https://api.spotify.com/v1/me/player/previous", null)
+                if (code in 200..299) {
+                    delay(400L)
+                    _accessToken.value?.let { syncPlaybackStateInternal(it) }
+                }
+            }
+            return
+        }
         val currentIndex = tracks.indexOfFirst { it.id == _playbackState.value.currentTrack.id }
         val prevIndex = if (currentIndex <= 0) tracks.size - 1 else currentIndex - 1
         playTrack(tracks[prevIndex])
@@ -506,6 +917,15 @@ class SpotifyMusicService(private val context: Context) {
         val track = _playbackState.value.currentTrack
         val targetSeconds = (track.durationSeconds * fraction).toInt().coerceIn(0, track.durationSeconds)
         _playbackState.update { it.copy(positionSeconds = targetSeconds) }
+        if (_currentUser.value.isConnected && !_accessToken.value.isNullOrBlank()) {
+            serviceScope.launch {
+                executePlayerRequest(
+                    "PUT",
+                    "https://api.spotify.com/v1/me/player/seek?position_ms=${targetSeconds * 1000L}",
+                    null
+                )
+            }
+        }
     }
 
     fun toggleLike(trackId: String) {
@@ -524,11 +944,32 @@ class SpotifyMusicService(private val context: Context) {
     }
 
     fun toggleShuffle() {
-        _playbackState.update { it.copy(isShuffle = !it.isShuffle) }
+        val nextShuffle = !_playbackState.value.isShuffle
+        _playbackState.update { it.copy(isShuffle = nextShuffle) }
+        if (_currentUser.value.isConnected && !_accessToken.value.isNullOrBlank()) {
+            serviceScope.launch {
+                executePlayerRequest(
+                    "PUT",
+                    "https://api.spotify.com/v1/me/player/shuffle?state=$nextShuffle",
+                    null
+                )
+            }
+        }
     }
 
     fun toggleRepeat() {
-        _playbackState.update { it.copy(isRepeat = !it.isRepeat) }
+        val nextRepeat = !_playbackState.value.isRepeat
+        _playbackState.update { it.copy(isRepeat = nextRepeat) }
+        if (_currentUser.value.isConnected && !_accessToken.value.isNullOrBlank()) {
+            val mode = if (nextRepeat) "track" else "off"
+            serviceScope.launch {
+                executePlayerRequest(
+                    "PUT",
+                    "https://api.spotify.com/v1/me/player/repeat?state=$mode",
+                    null
+                )
+            }
+        }
     }
 
     fun switchAccount(userId: String) {
@@ -552,12 +993,14 @@ class SpotifyMusicService(private val context: Context) {
         _likedTracks.value = emptyList()
         _accessToken.value = null
         _lastAuthError.value = null
+        _playbackStatusMessage.value = null
         _playbackState.value = SpotifyPlaybackState(
             currentTrack = placeholderTrack,
             isPlaying = false,
             positionSeconds = 0,
             isShuffle = false,
-            isRepeat = false
+            isRepeat = false,
+            activeDeviceName = null
         )
         playbackTickerJob?.cancel()
         prefs.edit().clear().apply()
@@ -580,48 +1023,6 @@ class SpotifyMusicService(private val context: Context) {
                     _playbackState.update { it.copy(positionSeconds = currentSec) }
                 }
             }
-        }
-    }
-
-    private fun playAudioChime() {
-        audioToneJob?.cancel()
-        audioToneJob = serviceScope.launch(Dispatchers.IO) {
-            try {
-                val sampleRate = 22050
-                val numSamples = (sampleRate * 0.15).toInt()
-                val buffer = ShortArray(numSamples)
-                val freq = 440.0
-
-                for (i in 0 until numSamples) {
-                    val angle = 2.0 * Math.PI * i / (sampleRate / freq)
-                    val sample = (sin(angle) * 0.3 * Short.MAX_VALUE).toInt()
-                    buffer[i] = sample.toShort()
-                }
-
-                val audioTrack = AudioTrack.Builder()
-                    .setAudioAttributes(
-                        AudioAttributes.Builder()
-                            .setUsage(AudioAttributes.USAGE_MEDIA)
-                            .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                            .build()
-                    )
-                    .setAudioFormat(
-                        AudioFormat.Builder()
-                            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                            .setSampleRate(sampleRate)
-                            .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
-                            .build()
-                    )
-                    .setBufferSizeInBytes(buffer.size * 2)
-                    .setTransferMode(AudioTrack.MODE_STATIC)
-                    .build()
-
-                audioTrack.write(buffer, 0, buffer.size)
-                audioTrack.play()
-                delay(200L)
-                audioTrack.stop()
-                audioTrack.release()
-            } catch (_: Exception) {}
         }
     }
 
@@ -664,6 +1065,23 @@ class SpotifyMusicService(private val context: Context) {
         }
     }
 
+    private fun parseSpotifyApiError(rawBody: String?): String {
+        val trimmed = rawBody?.trim().orEmpty()
+        if (trimmed.isEmpty()) return ""
+        return try {
+            val json = JSONObject(trimmed)
+            val errObj = json.optJSONObject("error")
+            when {
+                errObj != null -> errObj.optString("message").ifBlank { trimmed }
+                json.has("error_description") -> json.optString("error_description")
+                json.has("error") -> json.optString("error")
+                else -> trimmed
+            }
+        } catch (_: Exception) {
+            trimmed.take(180)
+        }
+    }
+
     companion object {
         private const val PREFS_NAME = "motodash_spotify_prefs"
         private const val KEY_ACCESS_TOKEN = "access_token"
@@ -672,6 +1090,7 @@ class SpotifyMusicService(private val context: Context) {
         private const val KEY_PENDING_STATE = "pending_oauth_state"
 
         const val DEFAULT_REDIRECT_URI = "motodash://callback"
+        private const val SPOTIFY_PACKAGE_NAME = "com.spotify.music"
         private const val PLACEHOLDER_CLIENT_ID = "MY_SPOTIFY_CLIENT_ID"
         private const val SPOTIFY_AUTHORIZE_URL = "https://accounts.spotify.com/authorize"
         private const val SPOTIFY_TOKEN_URL = "https://accounts.spotify.com/api/token"

@@ -79,9 +79,10 @@ fun BikeSelectorDialog(
     val primaryText = MaterialTheme.colorScheme.onSurface
     val secondaryText = MaterialTheme.colorScheme.onSurfaceVariant
 
-    var isAddingBike by remember { mutableStateOf(false) }
+    var isAddingBike by remember(garageList.isEmpty()) { mutableStateOf(garageList.isEmpty()) }
+    var showValidationError by remember { mutableStateOf(false) }
 
-    BackHandler(enabled = isAddingBike) {
+    BackHandler(enabled = isAddingBike && garageList.isNotEmpty()) {
         isAddingBike = false
     }
 
@@ -260,6 +261,15 @@ fun BikeSelectorDialog(
 
                     Spacer(modifier = Modifier.height(6.dp))
 
+                    if (showValidationError && newModel.isBlank()) {
+                        Text(
+                            text = "Por favor escribe la marca y modelo de tu moto.",
+                            fontSize = 12.sp,
+                            color = AlertRed,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -276,8 +286,11 @@ fun BikeSelectorDialog(
                             onClick = {
                                 val km = newOdoKm.toDoubleOrNull() ?: 0.0
                                 if (newModel.isNotBlank()) {
+                                    showValidationError = false
                                     onAddNewBike(newNickname, newModel, newPlate, km, selectedTheme)
                                     isAddingBike = false
+                                } else {
+                                    showValidationError = true
                                 }
                             },
                             colors = ButtonDefaults.buttonColors(containerColor = accentColor),
@@ -294,136 +307,162 @@ fun BikeSelectorDialog(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    LazyColumn(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 100.dp, max = 220.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        items(garageList) { bike ->
-                            val isSelected = bike.id == currentProfile.id
+                    if (garageList.isEmpty()) {
+                        Card(
+                            shape = RoundedCornerShape(14.dp),
+                            colors = CardDefaults.cardColors(containerColor = subtleBg),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .border(1.dp, accentColor.copy(alpha = 0.5f), RoundedCornerShape(14.dp))
+                                .testTag("empty_garage_card")
+                        ) {
+                            Column(modifier = Modifier.padding(14.dp)) {
+                                Text(
+                                    text = "Tu garaje está vacío",
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = primaryText
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = "Registra tu motocicleta (apodo, marca/modelo, placa y kilometraje actual) para comenzar.",
+                                    fontSize = 12.sp,
+                                    color = secondaryText
+                                )
+                            }
+                        }
+                    } else {
+                        LazyColumn(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 100.dp, max = 220.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            items(garageList) { bike ->
+                                val isSelected = bike.id == currentProfile.id
 
-                            Card(
-                                shape = RoundedCornerShape(14.dp),
-                                colors = CardDefaults.cardColors(
-                                    containerColor = if (isSelected) accentColor.copy(alpha = 0.12f) else cardBg
-                                ),
-                                border = BorderStroke(
-                                    width = if (isSelected) 1.5.dp else 1.dp,
-                                    color = if (isSelected) accentColor else borderColor
-                                ),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { onSelectBike(bike.id) }
-                                    .testTag("bike_card_${bike.id}")
-                            ) {
-                                Row(
+                                Card(
+                                    shape = RoundedCornerShape(14.dp),
+                                    colors = CardDefaults.cardColors(
+                                        containerColor = if (isSelected) accentColor.copy(alpha = 0.12f) else cardBg
+                                    ),
+                                    border = BorderStroke(
+                                        width = if (isSelected) 1.5.dp else 1.dp,
+                                        color = if (isSelected) accentColor else borderColor
+                                    ),
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(12.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
+                                        .clickable { onSelectBike(bike.id) }
+                                        .testTag("bike_card_${bike.id}")
                                 ) {
                                     Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(12.dp),
                                         verticalAlignment = Alignment.CenterVertically,
-                                        modifier = Modifier.weight(1f)
+                                        horizontalArrangement = Arrangement.SpaceBetween
                                     ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(44.dp)
-                                                .clip(RoundedCornerShape(10.dp))
-                                                .background(subtleBg)
-                                                .border(1.dp, borderColor, RoundedCornerShape(10.dp)),
-                                            contentAlignment = Alignment.Center
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            modifier = Modifier.weight(1f)
                                         ) {
-                                            Icon(
-                                                imageVector = Icons.Default.DirectionsBike,
-                                                contentDescription = null,
-                                                tint = if (isSelected) accentColor else secondaryText,
-                                                modifier = Modifier.size(26.dp)
-                                            )
-                                        }
-
-                                        Spacer(modifier = Modifier.width(12.dp))
-
-                                        Column {
-                                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                                Text(
-                                                    text = bike.nickname,
-                                                    fontSize = 14.sp,
-                                                    fontWeight = FontWeight.Black,
-                                                    color = primaryText
-                                                )
-                                                if (isSelected) {
-                                                    Spacer(modifier = Modifier.width(6.dp))
-                                                    Box(
-                                                        modifier = Modifier
-                                                            .clip(RoundedCornerShape(4.dp))
-                                                            .background(accentColor)
-                                                            .padding(horizontal = 6.dp, vertical = 2.dp)
-                                                    ) {
-                                                        Text(
-                                                            text = "ACTIVA",
-                                                            fontSize = 8.sp,
-                                                            fontWeight = FontWeight.Black,
-                                                            color = onPrimaryColor
-                                                        )
-                                                    }
-                                                }
-                                            }
-                                            Text(
-                                                text = "${bike.brandModel} · ${bike.plateNumber}",
-                                                fontSize = 11.sp,
-                                                color = secondaryText
-                                            )
-                                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                                Icon(
-                                                    imageVector = Icons.Default.Speed,
-                                                    contentDescription = null,
-                                                    tint = accentColor,
-                                                    modifier = Modifier.size(12.dp)
-                                                )
-                                                Spacer(modifier = Modifier.width(4.dp))
-                                                Text(
-                                                    text = "${String.format("%,.1f", bike.currentOdometerKm)} km",
-                                                    fontSize = 10.sp,
-                                                    color = primaryText,
-                                                    fontWeight = FontWeight.Bold
-                                                )
-                                            }
-                                        }
-                                    }
-
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        if (isSelected) {
-                                            Icon(
-                                                imageVector = Icons.Default.Check,
-                                                contentDescription = "Seleccionada",
-                                                tint = accentColor,
-                                                modifier = Modifier.size(24.dp)
-                                            )
-                                        } else {
-                                            Text(
-                                                text = "Usar",
-                                                fontSize = 12.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = accentColor,
-                                                modifier = Modifier.clickable { onSelectBike(bike.id) }
-                                            )
-                                        }
-
-                                        if (garageList.size > 1) {
-                                            Spacer(modifier = Modifier.width(6.dp))
-                                            IconButton(
-                                                onClick = { onDeleteBike(bike.id) },
-                                                modifier = Modifier.size(28.dp)
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(44.dp)
+                                                    .clip(RoundedCornerShape(10.dp))
+                                                    .background(subtleBg)
+                                                    .border(1.dp, borderColor, RoundedCornerShape(10.dp)),
+                                                contentAlignment = Alignment.Center
                                             ) {
                                                 Icon(
-                                                    imageVector = Icons.Default.Delete,
-                                                    contentDescription = "Eliminar de garaje",
-                                                    tint = AlertRed.copy(alpha = 0.75f),
-                                                    modifier = Modifier.size(16.dp)
+                                                    imageVector = Icons.Default.TwoWheeler,
+                                                    contentDescription = null,
+                                                    tint = if (isSelected) accentColor else secondaryText,
+                                                    modifier = Modifier.size(26.dp)
                                                 )
+                                            }
+
+                                            Spacer(modifier = Modifier.width(12.dp))
+
+                                            Column {
+                                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                                    Text(
+                                                        text = bike.nickname,
+                                                        fontSize = 14.sp,
+                                                        fontWeight = FontWeight.Black,
+                                                        color = primaryText
+                                                    )
+                                                    if (isSelected) {
+                                                        Spacer(modifier = Modifier.width(6.dp))
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .clip(RoundedCornerShape(4.dp))
+                                                                .background(accentColor)
+                                                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                                                        ) {
+                                                            Text(
+                                                                text = "ACTIVA",
+                                                                fontSize = 8.sp,
+                                                                fontWeight = FontWeight.Black,
+                                                                color = onPrimaryColor
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                                Text(
+                                                    text = "${bike.brandModel} · ${bike.plateNumber}",
+                                                    fontSize = 11.sp,
+                                                    color = secondaryText
+                                                )
+                                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                                    Icon(
+                                                        imageVector = Icons.Default.Speed,
+                                                        contentDescription = null,
+                                                        tint = accentColor,
+                                                        modifier = Modifier.size(12.dp)
+                                                    )
+                                                    Spacer(modifier = Modifier.width(4.dp))
+                                                    Text(
+                                                        text = "${String.format("%,.1f", bike.currentOdometerKm)} km",
+                                                        fontSize = 10.sp,
+                                                        color = primaryText,
+                                                        fontWeight = FontWeight.Bold
+                                                    )
+                                                }
+                                            }
+                                        }
+
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            if (isSelected) {
+                                                Icon(
+                                                    imageVector = Icons.Default.Check,
+                                                    contentDescription = "Seleccionada",
+                                                    tint = accentColor,
+                                                    modifier = Modifier.size(24.dp)
+                                                )
+                                            } else {
+                                                Text(
+                                                    text = "Usar",
+                                                    fontSize = 12.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = accentColor,
+                                                    modifier = Modifier.clickable { onSelectBike(bike.id) }
+                                                )
+                                            }
+
+                                            if (garageList.isNotEmpty()) {
+                                                Spacer(modifier = Modifier.width(6.dp))
+                                                IconButton(
+                                                    onClick = { onDeleteBike(bike.id) },
+                                                    modifier = Modifier.size(28.dp)
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Default.Delete,
+                                                        contentDescription = "Eliminar de garaje",
+                                                        tint = AlertRed.copy(alpha = 0.75f),
+                                                        modifier = Modifier.size(16.dp)
+                                                    )
+                                                }
                                             }
                                         }
                                     }
@@ -444,7 +483,7 @@ fun BikeSelectorDialog(
                         Icon(imageVector = Icons.Default.Add, contentDescription = null, tint = primaryText)
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = "+ Agregar otra moto al Garaje",
+                            text = if (garageList.isEmpty()) "Registrar mi primera moto" else "+ Agregar otra moto al Garaje",
                             color = primaryText,
                             fontWeight = FontWeight.Bold,
                             fontSize = 13.sp

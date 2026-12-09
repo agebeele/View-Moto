@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -25,7 +26,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Emergency
 import androidx.compose.material.icons.filled.Fullscreen
@@ -36,7 +42,9 @@ import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PowerSettingsNew
+import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.TwoWheeler
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -60,6 +68,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -73,6 +82,7 @@ import com.example.ui.components.LiveRouteMap
 import com.example.ui.components.SpeedometerGauge
 import com.example.ui.theme.AlertRed
 import com.example.ui.theme.SafeGreen
+import java.util.Locale
 
 @Composable
 fun CockpitScreen(
@@ -81,6 +91,10 @@ fun CockpitScreen(
     latestTrip: TripRecord? = null,
     mediaState: MediaPlaybackState,
     customBikeBitmap: android.graphics.Bitmap?,
+    isVoiceMuted: Boolean = false,
+    hasEmergencyContacts: Boolean = false,
+    configuredIntervalsCount: Int = 0,
+    isSpotifyConnected: Boolean = false,
     onToggleRide: () -> Unit,
     onVoiceClick: () -> Unit,
     onEmergencyClick: () -> Unit,
@@ -88,7 +102,9 @@ fun CockpitScreen(
     onNextTrack: () -> Unit,
     onOpenSpotify: () -> Unit = {},
     onOpenBikeSelector: () -> Unit = {},
+    onGoToMaintenance: () -> Unit = {},
     onToggleThemeMode: () -> Unit = {},
+    onToggleVoiceMute: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val accentColor = MaterialTheme.colorScheme.primary
@@ -98,23 +114,42 @@ fun CockpitScreen(
         isCockpitMapFullscreen = false
     }
 
-    val activePoints = when {
-        activeTrip.gpsCoordinates.size > 1 -> activeTrip.gpsCoordinates
-        latestTrip != null && latestTrip.routePoints.isNotEmpty() -> latestTrip.routePoints
-        else -> emptyList()
-    }
-    val centerLat = if (activePoints.isNotEmpty()) {
-        activePoints[activePoints.size / 2].latitude
+    val activePoints = if (activeTrip.isRiding) {
+        activeTrip.gpsCoordinates
+    } else if (latestTrip != null && latestTrip.routePoints.isNotEmpty()) {
+        latestTrip.routePoints
     } else {
-        19.4326
+        emptyList()
     }
-    val centerLon = if (activePoints.isNotEmpty()) {
-        activePoints[activePoints.size / 2].longitude
-    } else {
-        -99.1332
+    val centerLat = when {
+        activeTrip.isRiding && activeTrip.gpsCoordinates.isNotEmpty() -> {
+            activeTrip.gpsCoordinates.last().latitude
+        }
+        activeTrip.isRiding -> 0.0
+        activePoints.isNotEmpty() -> activePoints[activePoints.size / 2].latitude
+        else -> 0.0
     }
-    val startName = if (activeTrip.isRiding) "Ubicación actual" else latestTrip?.startLocationName ?: "Polanco, CDMX"
-    val endName = if (activeTrip.isRiding) activeTrip.currentStreet else latestTrip?.endLocationName ?: "En ruta"
+    val centerLon = when {
+        activeTrip.isRiding && activeTrip.gpsCoordinates.isNotEmpty() -> {
+            activeTrip.gpsCoordinates.last().longitude
+        }
+        activeTrip.isRiding -> 0.0
+        activePoints.isNotEmpty() -> activePoints[activePoints.size / 2].longitude
+        else -> 0.0
+    }
+    val startName = when {
+        activeTrip.isRiding && activeTrip.gpsCoordinates.isNotEmpty() -> "Inicio GPS"
+        activeTrip.isRiding -> "Esperando GPS"
+        latestTrip != null -> latestTrip.startLocationName
+        else -> "Sin recorridos aún"
+    }
+    val endName = when {
+        activeTrip.isRiding -> activeTrip.currentStreet
+        latestTrip != null -> latestTrip.endLocationName
+        else -> "Presiona READY TO RIDE"
+    }
+
+    val needsSetup = !profile.isConfigured || !hasEmergencyContacts || configuredIntervalsCount == 0
 
     BoxWithConstraints(
         modifier = modifier
@@ -143,7 +178,6 @@ fun CockpitScreen(
                     .padding(12.dp)
             )
         } else if (isLandscape) {
-            // LANDSCAPE CARPLAY LAYOUT: Left Telemetry + Bike | Right Live Map + Spotify + Voice/SOS
             Row(
                 modifier = Modifier
                     .fillMaxSize()
@@ -151,7 +185,6 @@ fun CockpitScreen(
                     .padding(horizontal = 12.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                // LEFT PANE: Header (with Bike Selector + Theme Toggle), Bike Image, Ready To Ride, Speedometer & Stats
                 Column(
                     modifier = Modifier
                         .weight(0.47f)
@@ -162,8 +195,10 @@ fun CockpitScreen(
                     CockpitHeaderRow(
                         profile = profile,
                         accentColor = accentColor,
+                        isVoiceMuted = isVoiceMuted,
                         onOpenBikeSelector = onOpenBikeSelector,
                         onToggleThemeMode = onToggleThemeMode,
+                        onToggleVoiceMute = onToggleVoiceMute,
                         compact = true
                     )
 
@@ -171,11 +206,26 @@ fun CockpitScreen(
                         profile = profile,
                         customBikeBitmap = customBikeBitmap,
                         accentColor = accentColor,
-                        cardHeight = 136.dp
+                        cardHeight = 136.dp,
+                        onConfigureBike = onOpenBikeSelector
                     )
 
+                    if (needsSetup && !activeTrip.isRiding) {
+                        SetupOnboardingChecklistCard(
+                            hasBike = profile.isConfigured,
+                            hasMaintenance = configuredIntervalsCount > 0,
+                            hasEmergency = hasEmergencyContacts,
+                            hasSpotify = isSpotifyConnected,
+                            accentColor = accentColor,
+                            onSetupBike = onOpenBikeSelector,
+                            onSetupMaintenance = onGoToMaintenance,
+                            onSetupEmergency = onEmergencyClick,
+                            onSetupSpotify = onOpenSpotify
+                        )
+                    }
+
                     ReadyToRideControl(
-                        isRiding = activeTrip.isRiding,
+                        activeTrip = activeTrip,
                         accentColor = accentColor,
                         buttonHeight = 50.dp,
                         onToggleRide = onToggleRide
@@ -190,7 +240,6 @@ fun CockpitScreen(
                     QuickTelemetryGrid(activeTrip = activeTrip)
                 }
 
-                // RIGHT PANE: Real-Time Map (Top) + Spotify & Voice/SOS Actions (Bottom)
                 Column(
                     modifier = Modifier
                         .weight(0.53f)
@@ -231,7 +280,6 @@ fun CockpitScreen(
                 }
             }
         } else {
-            // PORTRAIT LAYOUT
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -243,8 +291,10 @@ fun CockpitScreen(
                 CockpitHeaderRow(
                     profile = profile,
                     accentColor = accentColor,
+                    isVoiceMuted = isVoiceMuted,
                     onOpenBikeSelector = onOpenBikeSelector,
                     onToggleThemeMode = onToggleThemeMode,
+                    onToggleVoiceMute = onToggleVoiceMute,
                     compact = false
                 )
 
@@ -252,11 +302,26 @@ fun CockpitScreen(
                     profile = profile,
                     customBikeBitmap = customBikeBitmap,
                     accentColor = accentColor,
-                    cardHeight = 190.dp
+                    cardHeight = 190.dp,
+                    onConfigureBike = onOpenBikeSelector
                 )
 
+                if (needsSetup && !activeTrip.isRiding) {
+                    SetupOnboardingChecklistCard(
+                        hasBike = profile.isConfigured,
+                        hasMaintenance = configuredIntervalsCount > 0,
+                        hasEmergency = hasEmergencyContacts,
+                        hasSpotify = isSpotifyConnected,
+                        accentColor = accentColor,
+                        onSetupBike = onOpenBikeSelector,
+                        onSetupMaintenance = onGoToMaintenance,
+                        onSetupEmergency = onEmergencyClick,
+                        onSetupSpotify = onOpenSpotify
+                    )
+                }
+
                 ReadyToRideControl(
-                    isRiding = activeTrip.isRiding,
+                    activeTrip = activeTrip,
                     accentColor = accentColor,
                     buttonHeight = 60.dp,
                     onToggleRide = onToggleRide
@@ -311,8 +376,10 @@ fun CockpitScreen(
 private fun CockpitHeaderRow(
     profile: MotoProfile,
     accentColor: Color,
+    isVoiceMuted: Boolean,
     onOpenBikeSelector: () -> Unit,
     onToggleThemeMode: () -> Unit,
+    onToggleVoiceMute: () -> Unit,
     compact: Boolean
 ) {
     val cardBg = MaterialTheme.colorScheme.surfaceVariant
@@ -327,12 +394,12 @@ private fun CockpitHeaderRow(
     ) {
         Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
             Text(
-                text = if (profile.brandModel.contains("RT", ignoreCase = true)) {
-                    "Mi RT 250 SPORT"
+                text = if (profile.isConfigured) {
+                    "Mi ${profile.nickname.ifBlank { profile.brandModel }}"
                 } else {
-                    "Mi ${profile.brandModel.substringAfterLast(" ", "300Z")}"
+                    "Tu MotoDash"
                 },
-                fontSize = if (compact) 22.sp else 27.sp,
+                fontSize = if (compact) 21.sp else 25.sp,
                 fontWeight = FontWeight.Black,
                 color = textPrimary,
                 letterSpacing = (-0.5).sp,
@@ -340,57 +407,60 @@ private fun CockpitHeaderRow(
                 overflow = TextOverflow.Ellipsis
             )
             Text(
-                text = "${profile.brandModel} · COMPUTADORA DE VIAJE",
+                text = if (profile.isConfigured) {
+                    "${profile.brandModel.ifBlank { "MOTOCICLETA" }} · ${String.format(Locale.US, "%,.0f", profile.currentOdometerKm)} KM"
+                } else {
+                    "REGISTRA TU MOTO PARA COMENZAR"
+                },
                 fontSize = if (compact) 10.sp else 11.sp,
                 fontWeight = FontWeight.Bold,
                 color = textSecondary,
-                letterSpacing = 1.2.sp,
+                letterSpacing = 1.1.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
         }
 
-        // Right Header Action Cluster: Bike Selector Badge + Dark/Light Theme Toggle Button
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Surface(
                 color = cardBg,
                 shape = RoundedCornerShape(10.dp),
                 border = BorderStroke(1.dp, borderColor),
                 modifier = Modifier
+                    .height(48.dp)
                     .clip(RoundedCornerShape(10.dp))
                     .clickable { onOpenBikeSelector() }
                     .testTag("bike_selector_badge")
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                    modifier = Modifier.padding(horizontal = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     Text(
                         text = profile.badgeLabel,
-                        fontSize = 13.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Black,
                         color = accentColor
                     )
                     Icon(
-                        imageVector = Icons.Default.ArrowDropDown,
-                        contentDescription = "Escoger Moto",
+                        imageVector = if (profile.isConfigured) Icons.Default.ArrowDropDown else Icons.Default.Add,
+                        contentDescription = "Escoger o agregar moto",
                         tint = accentColor,
                         modifier = Modifier.size(18.dp)
                     )
                 }
             }
 
-            // Dark / Light Theme Toggle Button right beside Bike Selector
             Surface(
                 color = cardBg,
                 shape = RoundedCornerShape(10.dp),
                 border = BorderStroke(1.dp, accentColor.copy(alpha = 0.55f)),
                 modifier = Modifier
-                    .size(40.dp)
+                    .size(48.dp)
                     .clip(RoundedCornerShape(10.dp))
                     .clickable { onToggleThemeMode() }
                     .testTag("theme_mode_toggle_button")
@@ -404,6 +474,29 @@ private fun CockpitHeaderRow(
                     )
                 }
             }
+
+            Surface(
+                color = if (isVoiceMuted) AlertRed.copy(alpha = 0.16f) else cardBg,
+                shape = RoundedCornerShape(10.dp),
+                border = BorderStroke(
+                    1.dp,
+                    if (isVoiceMuted) AlertRed.copy(alpha = 0.75f) else accentColor.copy(alpha = 0.55f)
+                ),
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable { onToggleVoiceMute() }
+                    .testTag("voice_mute_toggle_button")
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = if (isVoiceMuted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
+                        contentDescription = if (isVoiceMuted) "Activar voz del asistente" else "Silenciar voz del asistente",
+                        tint = if (isVoiceMuted) AlertRed else accentColor,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
         }
     }
 }
@@ -413,7 +506,8 @@ private fun MotorcyclePreviewCard(
     profile: MotoProfile,
     customBikeBitmap: android.graphics.Bitmap?,
     accentColor: Color,
-    cardHeight: Dp
+    cardHeight: Dp,
+    onConfigureBike: () -> Unit
 ) {
     val stageBg = if (profile.isDarkMode) Color(0xFF0F1017) else MaterialTheme.colorScheme.surfaceContainerHighest
     val borderColor = MaterialTheme.colorScheme.outlineVariant
@@ -427,8 +521,10 @@ private fun MotorcyclePreviewCard(
             .height(cardHeight)
             .clip(RoundedCornerShape(20.dp))
             .background(stageBg)
-            .border(1.dp, borderColor, RoundedCornerShape(20.dp))
-            .padding(8.dp)
+            .border(1.dp, if (profile.isConfigured) borderColor else accentColor.copy(alpha = 0.6f), RoundedCornerShape(20.dp))
+            .clickable(enabled = !profile.isConfigured) { onConfigureBike() }
+            .padding(12.dp)
+            .testTag("cockpit_bike_preview_card")
     ) {
         if (customBikeBitmap != null) {
             Image(
@@ -437,46 +533,244 @@ private fun MotorcyclePreviewCard(
                 contentScale = ContentScale.Fit,
                 modifier = Modifier.fillMaxSize()
             )
-        } else {
-            val bikeDrawable = if (profile.brandModel.contains("RT", ignoreCase = true)) {
-                R.drawable.moto_rt250_sport
-            } else {
-                R.drawable.moto_300z_transparent
-            }
-            Image(
-                painter = painterResource(id = bikeDrawable),
-                contentDescription = "${profile.nickname} ${profile.brandModel}",
-                contentScale = ContentScale.Fit,
+        } else if (!profile.isConfigured) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
                 modifier = Modifier.fillMaxSize()
-            )
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .background(accentColor.copy(alpha = 0.16f))
+                        .border(1.dp, accentColor.copy(alpha = 0.5f), CircleShape)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.TwoWheeler,
+                        contentDescription = null,
+                        tint = accentColor,
+                        modifier = Modifier.size(28.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = "Aún no registras tu moto",
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Black,
+                    color = textPrimary
+                )
+                Text(
+                    text = "Toca aquí para ingresar marca, modelo, placa y kilometraje",
+                    fontSize = 11.sp,
+                    color = textSecondary,
+                    textAlign = TextAlign.Center
+                )
+            }
+        } else {
+            val bikeDrawable = when {
+                profile.brandModel.contains("RT", ignoreCase = true) -> R.drawable.moto_rt250_sport
+                profile.brandModel.contains("300", ignoreCase = true) || profile.brandModel.contains("ITALIKA", ignoreCase = true) -> R.drawable.moto_300z_transparent
+                else -> null
+            }
+            if (bikeDrawable != null) {
+                Image(
+                    painter = painterResource(id = bikeDrawable),
+                    contentDescription = "${profile.nickname} ${profile.brandModel}",
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxSize()
+                )
+            } else {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.TwoWheeler,
+                        contentDescription = "${profile.nickname} ${profile.brandModel}",
+                        tint = accentColor,
+                        modifier = Modifier.size(64.dp)
+                    )
+                    Text(
+                        text = "Sube la foto de tu moto en Datos",
+                        fontSize = 11.sp,
+                        color = textSecondary
+                    )
+                }
+            }
         }
 
-        Column(
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(end = 12.dp, bottom = 8.dp),
-            horizontalAlignment = Alignment.End
-        ) {
-            Text(
-                text = profile.nickname,
-                fontSize = 17.sp,
-                fontWeight = FontWeight.Black,
-                color = textPrimary,
-                letterSpacing = 1.sp
-            )
-            Box(
+        if (profile.isConfigured) {
+            Column(
                 modifier = Modifier
-                    .height(3.dp)
-                    .width(46.dp)
-                    .background(accentColor)
-            )
-            Spacer(modifier = Modifier.height(2.dp))
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 6.dp, bottom = 4.dp),
+                horizontalAlignment = Alignment.End
+            ) {
+                Text(
+                    text = profile.nickname.ifBlank { profile.brandModel },
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Black,
+                    color = textPrimary,
+                    letterSpacing = 1.sp
+                )
+                Box(
+                    modifier = Modifier
+                        .height(3.dp)
+                        .width(46.dp)
+                        .background(accentColor)
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = "${profile.brandModel} · ${profile.plateNumber.ifBlank { "SIN PLACA" }}",
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = textSecondary,
+                    letterSpacing = 1.2.sp
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SetupOnboardingChecklistCard(
+    hasBike: Boolean,
+    hasMaintenance: Boolean,
+    hasEmergency: Boolean,
+    hasSpotify: Boolean,
+    accentColor: Color,
+    onSetupBike: () -> Unit,
+    onSetupMaintenance: () -> Unit,
+    onSetupEmergency: () -> Unit,
+    onSetupSpotify: () -> Unit
+) {
+    val cardBg = MaterialTheme.colorScheme.surfaceVariant
+    val borderColor = MaterialTheme.colorScheme.outlineVariant
+    val textPrimary = MaterialTheme.colorScheme.onBackground
+    val textSecondary = MaterialTheme.colorScheme.onSurfaceVariant
+
+    Card(
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = cardBg),
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(1.dp, accentColor.copy(alpha = 0.55f), RoundedCornerShape(18.dp))
+            .testTag("setup_checklist_card")
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "CONFIGURA TU MOTODASH",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Black,
+                    color = accentColor,
+                    letterSpacing = 1.1.sp
+                )
+                Icon(
+                    imageVector = Icons.Default.Build,
+                    contentDescription = null,
+                    tint = accentColor,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+
             Text(
-                text = profile.brandModel,
-                fontSize = 10.sp,
+                text = "Llena tus datos personales para adaptar velocidad, taller y alertas SOS:",
+                fontSize = 12.sp,
+                color = textSecondary
+            )
+
+            SetupStepRow(
+                done = hasBike,
+                title = if (hasBike) "Moto registrada" else "1. Registra tu motocicleta y odómetro",
+                accentColor = accentColor,
+                textPrimary = textPrimary,
+                borderColor = borderColor,
+                onClick = onSetupBike,
+                tag = "setup_step_bike"
+            )
+            SetupStepRow(
+                done = hasMaintenance,
+                title = if (hasMaintenance) "Fechas de servicio configuradas" else "2. Registra fechas de servicio en Taller",
+                accentColor = accentColor,
+                textPrimary = textPrimary,
+                borderColor = borderColor,
+                onClick = onSetupMaintenance,
+                tag = "setup_step_maintenance"
+            )
+            SetupStepRow(
+                done = hasEmergency,
+                title = if (hasEmergency) "Contactos SOS registrados" else "3. Agrega un contacto de emergencia SOS",
+                accentColor = accentColor,
+                textPrimary = textPrimary,
+                borderColor = borderColor,
+                onClick = onSetupEmergency,
+                tag = "setup_step_emergency"
+            )
+            SetupStepRow(
+                done = hasSpotify,
+                title = if (hasSpotify) "Spotify vinculado" else "4. Inicia sesión en Spotify (opcional)",
+                accentColor = Color(0xFF1DB954),
+                textPrimary = textPrimary,
+                borderColor = borderColor,
+                onClick = onSetupSpotify,
+                tag = "setup_step_spotify"
+            )
+        }
+    }
+}
+
+@Composable
+private fun SetupStepRow(
+    done: Boolean,
+    title: String,
+    accentColor: Color,
+    textPrimary: Color,
+    borderColor: Color,
+    onClick: () -> Unit,
+    tag: String
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (done) SafeGreen.copy(alpha = 0.1f) else MaterialTheme.colorScheme.surface)
+            .border(1.dp, if (done) SafeGreen.copy(alpha = 0.45f) else borderColor, RoundedCornerShape(12.dp))
+            .clickable { onClick() }
+            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .testTag(tag)
+    ) {
+        Icon(
+            imageVector = if (done) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
+            contentDescription = null,
+            tint = if (done) SafeGreen else accentColor,
+            modifier = Modifier.size(18.dp)
+        )
+        Spacer(modifier = Modifier.width(10.dp))
+        Text(
+            text = title,
+            fontSize = 12.sp,
+            fontWeight = if (done) FontWeight.SemiBold else FontWeight.Bold,
+            color = textPrimary,
+            modifier = Modifier.weight(1f)
+        )
+        if (!done) {
+            Text(
+                text = "Llenar >",
+                fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
-                color = textSecondary,
-                letterSpacing = 1.2.sp
+                color = accentColor
             )
         }
     }
@@ -484,11 +778,25 @@ private fun MotorcyclePreviewCard(
 
 @Composable
 private fun ReadyToRideControl(
-    isRiding: Boolean,
+    activeTrip: ActiveTripState,
     accentColor: Color,
     buttonHeight: Dp,
     onToggleRide: () -> Unit
 ) {
+    val isRiding = activeTrip.isRiding
+    val statusDotColor = when {
+        !isRiding -> Color.Gray
+        !activeTrip.gpsErrorMessage.isNullOrBlank() -> AlertRed
+        activeTrip.hasGpsSignal -> SafeGreen
+        else -> MaterialTheme.colorScheme.tertiary
+    }
+    val statusText = when {
+        !isRiding -> "EN ESPERA · Activa READY para capturar GPS real"
+        !activeTrip.gpsErrorMessage.isNullOrBlank() -> activeTrip.gpsErrorMessage
+        activeTrip.hasGpsSignal -> "GPS ACTIVO · ${activeTrip.gpsCoordinates.size} pts · ${activeTrip.currentStreet}"
+        else -> "BUSCANDO SEÑAL GPS DEL TELÉFONO..."
+    }
+
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Button(
             onClick = onToggleRide,
@@ -526,13 +834,13 @@ private fun ReadyToRideControl(
                 modifier = Modifier
                     .size(8.dp)
                     .clip(CircleShape)
-                    .background(if (isRiding) SafeGreen else Color.Gray)
+                    .background(statusDotColor)
             )
             Spacer(modifier = Modifier.width(6.dp))
             Text(
-                text = if (isRiding) "EN MOVIMIENTO · REGISTRANDO RUTA GPS" else "EN ESPERA · Activa READY para registrar el trayecto",
+                text = statusText,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = if (!activeTrip.gpsErrorMessage.isNullOrBlank()) AlertRed else MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -883,7 +1191,7 @@ fun CarPlayMediaBar(
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .size(40.dp)
+                        .size(48.dp)
                         .clip(CircleShape)
                         .background(accentColor)
                         .clickable { onToggleMedia() }
@@ -901,7 +1209,7 @@ fun CarPlayMediaBar(
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .size(40.dp)
+                        .size(48.dp)
                         .clip(CircleShape)
                         .background(secondaryBtnBg)
                         .border(1.dp, borderColor, CircleShape)

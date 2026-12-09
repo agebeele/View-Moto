@@ -10,12 +10,12 @@ data class EmergencyContact(
 )
 
 data class MediaPlaybackState(
-    val title: String = "Rider In The Storm",
-    val artist: String = "Synthwave Riders",
-    val album: String = "Night Asphalt Vol. 1",
+    val title: String = "Conecta tu Spotify",
+    val artist: String = "Presiona para iniciar sesión",
+    val album: String = "Spotify",
     val isPlaying: Boolean = false,
-    val progressFraction: Float = 0.35f,
-    val currentPositionSeconds: Int = 84,
-    val durationSeconds: Int = 240,
+    val progressFraction: Float = 0f,
+    val currentPositionSeconds: Int = 0,
+    val durationSeconds: Int = 0,
     val activeApp: String = "Spotify"
 )

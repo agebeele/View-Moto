@@ -116,8 +116,8 @@ class PdfReportExporter(private val context: Context) {
 
         intervals.forEach { interval ->
             canvas.drawText(interval.name, 50f, y, bodyPaint)
-            canvas.drawText("${interval.lastServiceKm.toInt()} km", 190f, y, bodyPaint)
-            canvas.drawText("${interval.nextServiceKm.toInt()} km", 300f, y, bodyPaint)
+            canvas.drawText("${interval.lastServiceKm.toInt()} km (${interval.lastServiceDate})", 185f, y, bodyPaint)
+            canvas.drawText("${interval.nextServiceKm.toInt()} km", 315f, y, bodyPaint)
 
             val statusText = if (interval.remainingKm <= 300) {
                 "! URGENTE (${interval.remainingKm.toInt()} km)"

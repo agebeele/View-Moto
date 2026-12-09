@@ -13,10 +13,12 @@ import com.example.model.FuelEntry
 import com.example.model.FuelStats
 import com.example.model.MediaPlaybackState
 import com.example.model.MotoProfile
+import com.example.model.RoutePoint
 import com.example.model.ServiceCategory
 import com.example.model.ServiceRecord
 import com.example.model.TripRecord
 import com.example.model.VisualThemeMode
+import com.example.service.GpsLocationTracker
 import com.example.service.ImageVectorizationProcessor
 import com.example.service.NotificationHelper
 import com.example.service.PdfReportExporter
@@ -32,7 +34,6 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.io.File
-import kotlin.random.Random
 
 import com.example.model.SpotifyPlaybackState
 import com.example.model.SpotifyTrack
@@ -42,12 +43,15 @@ import kotlinx.coroutines.flow.map
 
 class MotoDashboardViewModel(application: Application) : AndroidViewModel(application) {
 
-    private val repository = MotoRepository()
+    private val repository = MotoRepository(application)
     val voiceAssistant = VoiceAssistantManager(application)
     val notificationHelper = NotificationHelper(application)
     val pdfExporter = PdfReportExporter(application)
     val imageProcessor = ImageVectorizationProcessor(application)
     val spotifyService = SpotifyMusicService(application)
+    private val gpsTracker = GpsLocationTracker(application)
+
+    val isVoiceMuted: StateFlow<Boolean> = voiceAssistant.isMuted
 
     // Data streams from repository
     val profile: StateFlow<MotoProfile> = repository.profile
@@ -68,6 +72,7 @@ class MotoDashboardViewModel(application: Application) : AndroidViewModel(applic
     val spotifyAccessToken: StateFlow<String?> = spotifyService.accessToken
     val spotifyIsAuthenticating: StateFlow<Boolean> = spotifyService.isAuthenticating
     val spotifyAuthError: StateFlow<String?> = spotifyService.lastAuthError
+    val spotifyPlaybackStatus: StateFlow<String?> = spotifyService.playbackStatusMessage
 
     private val _showSpotifyScreen = MutableStateFlow(false)
     val showSpotifyScreen: StateFlow<Boolean> = _showSpotifyScreen.asStateFlow()
@@ -126,7 +131,7 @@ class MotoDashboardViewModel(application: Application) : AndroidViewModel(applic
     private val _customBikePreviewBitmap = MutableStateFlow<Bitmap?>(null)
     val customBikePreviewBitmap: StateFlow<Bitmap?> = _customBikePreviewBitmap.asStateFlow()
 
-    private var rideSimulationJob: Job? = null
+    private var rideClockJob: Job? = null
 
     init {
         // Sync Spotify playback with repository mediaState without unsolicited voice spam
@@ -186,42 +191,61 @@ class MotoDashboardViewModel(application: Application) : AndroidViewModel(applic
         _showCustomizer.value = visible
     }
 
+    fun toggleVoiceMute() {
+        voiceAssistant.toggleMute()
+    }
+
+    fun hasLocationPermission(): Boolean = gpsTracker.hasLocationPermission()
+
     fun toggleRide() {
         val currentlyRiding = activeTrip.value.isRiding
         val nextRiding = !currentlyRiding
         repository.toggleRide(nextRiding)
 
         if (nextRiding) {
-            voiceAssistant.speak("Modo de conducción iniciado. ¡Buen viaje! Monitoreo de velocidad activado.")
-            startRideSimulation()
+            voiceAssistant.speak("Modo de conducción iniciado. Capturando ruta GPS.")
+            startRealGpsRide()
         } else {
-            voiceAssistant.speak("Viaje finalizado. Resumen de telemetría guardado en el historial.")
-            rideSimulationJob?.cancel()
-            rideSimulationJob = null
+            gpsTracker.stopTracking()
+            rideClockJob?.cancel()
+            rideClockJob = null
+            voiceAssistant.speak("Viaje finalizado. Ruta GPS guardada en el historial.")
         }
     }
 
-    private fun startRideSimulation() {
-        rideSimulationJob?.cancel()
-        rideSimulationJob = viewModelScope.launch {
-            var currentSpeed = 0
+    fun startRealGpsRide() {
+        if (!activeTrip.value.isRiding) return
+
+        gpsTracker.startTracking(
+            onSample = { sample ->
+                val point = RoutePoint(
+                    latitude = sample.latitude,
+                    longitude = sample.longitude,
+                    speedKmh = sample.speedKmh.toFloat(),
+                    timestamp = sample.timestampMs,
+                    altitude = sample.altitude
+                )
+                repository.updateActiveGpsTelemetry(
+                    speedKmh = sample.speedKmh,
+                    deltaDistanceKm = sample.deltaDistanceKm,
+                    routePoint = point,
+                    headingDegrees = sample.headingDegrees,
+                    streetName = sample.streetName
+                )
+            },
+            onPermissionMissing = {
+                repository.setActiveGpsStatus(
+                    hasSignal = false,
+                    errorMessage = "Activa el permiso de ubicación GPS para medir velocidad y dibujar tu ruta."
+                )
+            }
+        )
+
+        rideClockJob?.cancel()
+        rideClockJob = viewModelScope.launch {
             while (activeTrip.value.isRiding) {
-                delay(1000)
-                // Accelerate smoothly or cruise between 35 and 95 km/h
-                val targetSpeed = if (currentSpeed < 45) {
-                    currentSpeed + Random.nextInt(5, 12)
-                } else {
-                    (currentSpeed + Random.nextInt(-4, 6)).coerceIn(30, 105)
-                }
-                currentSpeed = targetSpeed
-                val deltaDistance = (currentSpeed / 3600.0) // km per second
-
-                repository.updateActiveTelemetry(currentSpeed, deltaDistance)
-
-                // Voice speed alert if exceeding 100 km/h
-                if (currentSpeed >= 100 && Random.nextFloat() < 0.2f) {
-                    voiceAssistant.speak("Alerta: Velocidad actual a $currentSpeed kilómetros por hora.")
-                }
+                delay(1000L)
+                repository.incrementRideClock()
             }
         }
     }
@@ -270,7 +294,6 @@ class MotoDashboardViewModel(application: Application) : AndroidViewModel(applic
 
     fun playSpotifyTrack(track: SpotifyTrack) {
         spotifyService.playTrack(track)
-        voiceAssistant.speak("Reproduciendo ${track.title} de ${track.artist}")
     }
 
     fun toggleSpotifyPlayPause() {
@@ -325,6 +348,19 @@ class MotoDashboardViewModel(application: Application) : AndroidViewModel(applic
         spotifyService.clearAuthError()
     }
 
+    fun clearSpotifyPlaybackStatus() {
+        spotifyService.clearPlaybackStatus()
+    }
+
+    fun openSpotifyApp() {
+        val currentTrackId = spotifyPlaybackState.value.currentTrack.id
+        spotifyService.openSpotifyApp(currentTrackId)
+    }
+
+    fun refreshSpotifyPlayback() {
+        spotifyService.refreshPlaybackState()
+    }
+
     // Garage & Motorcycle Selector
     fun setBikeSelectorVisible(visible: Boolean) {
         _showBikeSelectorDialog.value = visible
@@ -342,15 +378,18 @@ class MotoDashboardViewModel(application: Application) : AndroidViewModel(applic
         odometerKm: Double,
         themeMode: VisualThemeMode = VisualThemeMode.NEON_MAGENTA
     ) {
+        val cleanModel = brandModel.trim().ifBlank { "Mi Moto" }
+        val cleanNick = nickname.trim().ifBlank { cleanModel }
         val newMoto = MotoProfile(
             id = "moto_${System.currentTimeMillis()}",
-            nickname = nickname.ifBlank { "MI MOTO" },
-            brandModel = brandModel.ifBlank { "MOTO" },
-            plateNumber = plateNumber.ifBlank { "MEX001" },
+            nickname = cleanNick,
+            brandModel = cleanModel,
+            plateNumber = plateNumber.trim().ifBlank { "SIN PLACA" },
             currentOdometerKm = odometerKm,
             themeMode = themeMode,
             isDarkMode = themeMode != VisualThemeMode.SOLAR_DAY,
-            graphicStyle = BikeGraphicStyle.TRANSPARENT_STUDIO_PNG
+            graphicStyle = BikeGraphicStyle.TRANSPARENT_STUDIO_PNG,
+            isConfigured = true
         )
         repository.addMotorcycle(newMoto, makeActive = true)
         _showBikeSelectorDialog.value = false
@@ -404,17 +443,60 @@ class MotoDashboardViewModel(application: Application) : AndroidViewModel(applic
         repository.updateOdometer(newKm)
     }
 
-    fun addNewService(title: String, category: ServiceCategory, costMxn: Double, notes: String) {
+    fun addNewService(
+        title: String,
+        category: ServiceCategory,
+        costMxn: Double,
+        notes: String,
+        serviceDate: String? = null,
+        serviceOdometerKm: Double? = null
+    ) {
+        val defaultDate = java.text.SimpleDateFormat(
+            "dd MMM yyyy",
+            java.util.Locale.forLanguageTag("es-MX")
+        ).format(java.util.Date())
         val newRecord = ServiceRecord(
             id = "srv_${System.currentTimeMillis()}",
-            dateDisplay = "Hoy, " + java.text.SimpleDateFormat("dd MMM yyyy", java.util.Locale.getDefault()).format(java.util.Date()),
-            odometerKm = profile.value.currentOdometerKm,
+            dateDisplay = serviceDate?.takeIf { it.isNotBlank() } ?: defaultDate,
+            odometerKm = serviceOdometerKm ?: profile.value.currentOdometerKm,
             category = category,
             title = title,
             costMxn = costMxn,
             notes = notes
         )
         repository.addServiceRecord(newRecord)
+    }
+
+    fun updateComponentService(
+        intervalId: String,
+        serviceDate: String,
+        serviceKm: Double,
+        intervalKm: Double? = null,
+        alsoLogToHistory: Boolean = false,
+        costMxn: Double = 0.0
+    ) {
+        if (alsoLogToHistory) {
+            val interval = componentIntervals.value.find { it.id == intervalId }
+            if (interval != null) {
+                val effectiveInterval = (intervalKm ?: interval.intervalKm).coerceAtLeast(100.0)
+                val record = ServiceRecord(
+                    id = "srv_${System.currentTimeMillis()}",
+                    dateDisplay = serviceDate.ifBlank { interval.lastServiceDate },
+                    odometerKm = serviceKm,
+                    category = interval.category,
+                    title = "Servicio: ${interval.name}",
+                    costMxn = costMxn,
+                    notes = "Registrado en Taller (intervalo cada ${effectiveInterval.toInt()} km)"
+                )
+                repository.addServiceRecord(record)
+            }
+        }
+        repository.updateComponentService(
+            intervalId = intervalId,
+            serviceDate = serviceDate,
+            serviceKm = serviceKm,
+            intervalKm = intervalKm
+        )
     }
 
     fun addNewFuelEntry(liters: Double, costMxn: Double) {
@@ -448,13 +530,29 @@ class MotoDashboardViewModel(application: Application) : AndroidViewModel(applic
     }
 
     fun sendUrgentMaintenancePushNotification() {
-        val urgentInterval = componentIntervals.value.firstOrNull { it.isUrgent }
-            ?: componentIntervals.value.first()
+        val configuredIntervals = componentIntervals.value.filter { it.isConfigured }
+        val urgentInterval = configuredIntervals.firstOrNull { it.isUrgent }
+            ?: configuredIntervals.firstOrNull()
+
+        if (urgentInterval == null) {
+            _pdfExportSuccessToast.value = "Primero registra al menos un servicio en Taller."
+            return
+        }
 
         notificationHelper.sendMaintenanceAlert(
             title = "Recordatorio Urgente: ${urgentInterval.name}",
             message = "Faltan solo ${urgentInterval.remainingKm.toInt()} km para el mantenimiento requerido. Agende cita en su taller de confianza."
         )
+    }
+
+    fun resetAllAppData() {
+        gpsTracker.stopTracking()
+        rideClockJob?.cancel()
+        rideClockJob = null
+        _customBikePreviewBitmap.value = null
+        repository.resetAllAppData()
+        spotifyService.logout()
+        _pdfExportSuccessToast.value = "Todos los datos fueron borrados."
     }
 
     fun updateTheme(themeMode: VisualThemeMode) {
@@ -520,6 +618,7 @@ class MotoDashboardViewModel(application: Application) : AndroidViewModel(applic
     override fun onCleared() {
         super.onCleared()
         voiceAssistant.shutdown()
-        rideSimulationJob?.cancel()
+        gpsTracker.stopTracking()
+        rideClockJob?.cancel()
     }
 }

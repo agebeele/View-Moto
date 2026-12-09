@@ -159,23 +159,33 @@ fun FuelScreen(
                         )
                     }
 
-                    items(fuelHistory) { entry ->
-                        FuelHistoryEntryCard(
-                            entry = entry,
-                            accentColor = accentColor,
-                            onEdit = {
-                                editingFuelEntry = entry
-                                editLitersInput = entry.liters.toString()
-                                editCostInput = entry.costMxn.toString()
-                                editOdometerInput = entry.odometerKm.toString()
-                            },
-                            onDelete = { onDeleteFuelEntry(entry.id) }
-                        )
+                    if (fuelHistory.isEmpty()) {
+                        item {
+                            EmptyFuelHistoryCard(accentColor = accentColor)
+                        }
+                    } else {
+                        items(fuelHistory) { entry ->
+                            FuelHistoryEntryCard(
+                                entry = entry,
+                                accentColor = accentColor,
+                                onEdit = {
+                                    editingFuelEntry = entry
+                                    editLitersInput = entry.liters.toString()
+                                    editCostInput = entry.costMxn.toString()
+                                    editOdometerInput = entry.odometerKm.toString()
+                                },
+                                onDelete = { onDeleteFuelEntry(entry.id) }
+                            )
+                        }
                     }
 
                     item {
                         Text(
-                            text = "${profile.nickname} · ${profile.brandModel} · MotoDash",
+                            text = if (profile.isConfigured) {
+                                "${profile.nickname} · ${profile.brandModel} · MotoDash"
+                            } else {
+                                "MotoDash · Registra tu moto para personalizar"
+                            },
                             fontSize = 11.sp,
                             color = textSecondary,
                             modifier = Modifier.padding(vertical = 8.dp)
@@ -233,23 +243,33 @@ fun FuelScreen(
                     )
                 }
 
-                items(fuelHistory) { entry ->
-                    FuelHistoryEntryCard(
-                        entry = entry,
-                        accentColor = accentColor,
-                        onEdit = {
-                            editingFuelEntry = entry
-                            editLitersInput = entry.liters.toString()
-                            editCostInput = entry.costMxn.toString()
-                            editOdometerInput = entry.odometerKm.toString()
-                        },
-                        onDelete = { onDeleteFuelEntry(entry.id) }
-                    )
+                if (fuelHistory.isEmpty()) {
+                    item {
+                        EmptyFuelHistoryCard(accentColor = accentColor)
+                    }
+                } else {
+                    items(fuelHistory) { entry ->
+                        FuelHistoryEntryCard(
+                            entry = entry,
+                            accentColor = accentColor,
+                            onEdit = {
+                                editingFuelEntry = entry
+                                editLitersInput = entry.liters.toString()
+                                editCostInput = entry.costMxn.toString()
+                                editOdometerInput = entry.odometerKm.toString()
+                            },
+                            onDelete = { onDeleteFuelEntry(entry.id) }
+                        )
+                    }
                 }
 
                 item {
                     Text(
-                        text = "${profile.nickname} · ${profile.brandModel} · MotoDash",
+                        text = if (profile.isConfigured) {
+                            "${profile.nickname} · ${profile.brandModel} · MotoDash"
+                        } else {
+                            "MotoDash · Registra tu moto para personalizar"
+                        },
                         fontSize = 11.sp,
                         color = textSecondary,
                         modifier = Modifier.padding(vertical = 12.dp)
@@ -473,7 +493,11 @@ private fun EfficiencyAndStatsSection(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
-                        text = String.format(Locale.US, "%.1f", fuelStats.estimatedEfficiencyKmPerL),
+                        text = if (fuelStats.estimatedEfficiencyKmPerL > 0.0) {
+                            String.format(Locale.US, "%.1f", fuelStats.estimatedEfficiencyKmPerL)
+                        } else {
+                            "--.-"
+                        },
                         fontSize = 34.sp,
                         fontWeight = FontWeight.Black,
                         color = textPrimary
@@ -490,7 +514,11 @@ private fun EfficiencyAndStatsSection(
                 Spacer(modifier = Modifier.height(4.dp))
 
                 Text(
-                    text = "Toca para editar rendimiento >",
+                    text = if (fuelStats.estimatedEfficiencyKmPerL > 0.0) {
+                        "Toca para editar rendimiento >"
+                    } else {
+                        "Toca para configurar rendimiento estimado >"
+                    },
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
                     color = accentColor,
@@ -502,7 +530,11 @@ private fun EfficiencyAndStatsSection(
                 Spacer(modifier = Modifier.height(6.dp))
 
                 Text(
-                    text = "Estimación para calcular autonomía y consumo por kilómetro recorrido.",
+                    text = if (fuelStats.estimatedEfficiencyKmPerL > 0.0) {
+                        "Estimación para calcular autonomía y consumo por kilómetro recorrido."
+                    } else {
+                        "Aún no tienes rendimiento configurado. Ingrésalo manualmente o registra 2 cargas de gasolina."
+                    },
                     fontSize = 12.sp,
                     color = textSecondary
                 )
@@ -554,13 +586,51 @@ private fun EfficiencyAndStatsSection(
                 Column(modifier = Modifier.padding(10.dp)) {
                     Text("Precio / Litro", fontSize = 10.sp, color = textSecondary)
                     Text(
-                        text = "$${String.format(Locale.US, "%.2f", avgCostPerLiter)}",
+                        text = if (avgCostPerLiter > 0.0) {
+                            "$${String.format(Locale.US, "%.2f", avgCostPerLiter)}"
+                        } else {
+                            "$--"
+                        },
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Black,
                         color = accentColor
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun EmptyFuelHistoryCard(accentColor: Color) {
+    val cardBg = MaterialTheme.colorScheme.surfaceVariant
+    val borderColor = MaterialTheme.colorScheme.outlineVariant
+    val textPrimary = MaterialTheme.colorScheme.onBackground
+    val textSecondary = MaterialTheme.colorScheme.onSurfaceVariant
+
+    Card(
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = cardBg),
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(1.dp, borderColor, RoundedCornerShape(16.dp))
+            .testTag("empty_fuel_card")
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Text(
+                text = "Aún no registras cargas de gasolina",
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold,
+                color = textPrimary
+            )
+            Text(
+                text = "Usa el formulario de arriba para guardar los litros y el monto que cargas. Con 2 registros calcularemos tu rendimiento real en km/l.",
+                fontSize = 12.sp,
+                color = textSecondary
+            )
         }
     }
 }

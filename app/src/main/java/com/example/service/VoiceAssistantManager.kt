@@ -16,6 +16,9 @@ class VoiceAssistantManager(context: Context) : TextToSpeech.OnInitListener {
     private val _isListening = MutableStateFlow(false)
     val isListening: StateFlow<Boolean> = _isListening.asStateFlow()
 
+    private val _isMuted = MutableStateFlow(false)
+    val isMuted: StateFlow<Boolean> = _isMuted.asStateFlow()
+
     private val _lastVoiceFeedback = MutableStateFlow("Asistente de voz listo")
     val lastVoiceFeedback: StateFlow<String> = _lastVoiceFeedback.asStateFlow()
 
@@ -32,9 +35,20 @@ class VoiceAssistantManager(context: Context) : TextToSpeech.OnInitListener {
         }
     }
 
+    fun setMuted(muted: Boolean) {
+        _isMuted.value = muted
+        if (muted) {
+            runCatching { tts?.stop() }
+        }
+    }
+
+    fun toggleMute() {
+        setMuted(!_isMuted.value)
+    }
+
     fun speak(text: String, queueMode: Int = TextToSpeech.QUEUE_FLUSH) {
         _lastVoiceFeedback.value = text
-        if (isTtsReady) {
+        if (!_isMuted.value && isTtsReady) {
             tts?.speak(text, queueMode, null, "MOTO_DASH_TTS_${System.currentTimeMillis()}")
         }
     }
@@ -59,7 +73,7 @@ class VoiceAssistantManager(context: Context) : TextToSpeech.OnInitListener {
                 VoiceCommandResult.CallContact(contactName)
             }
             normalized.contains("servicio") || normalized.contains("mantenimiento") || normalized.contains("aceite") -> {
-                speak("Alerta: Próximo cambio de aceite en 2773 kilómetros. Cadena requiere lubricación preventiva.")
+                speak("Abriendo Taller para revisar el estado de tus servicios y próximos cambios.")
                 VoiceCommandResult.CheckService
             }
             normalized.contains("velocidad") || normalized.contains("rápido") -> {

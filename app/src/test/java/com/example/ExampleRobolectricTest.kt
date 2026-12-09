@@ -108,4 +108,45 @@ class ExampleRobolectricTest {
         spotify.handleOAuthRedirectUri(android.net.Uri.parse("motodash://callback?error=access_denied"))
         assertEquals("Cancelaste la autorización en Spotify.", spotify.lastAuthError.value)
     }
+
+    @Test
+    fun `viewModel toggles voice mute state`() {
+        val app = ApplicationProvider.getApplicationContext<android.app.Application>()
+        val vm = com.example.ui.viewmodel.MotoDashboardViewModel(app)
+
+        assertEquals(false, vm.isVoiceMuted.value)
+        vm.toggleVoiceMute()
+        assertEquals(true, vm.isVoiceMuted.value)
+        vm.toggleVoiceMute()
+        assertEquals(false, vm.isVoiceMuted.value)
+    }
+
+    @Test
+    fun `repository persists user entered data locally and clears on reset`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo1 = com.example.data.MotoRepository(context)
+        repo1.resetAllAppData()
+
+        repo1.addMotorcycle(
+            MotoProfile(
+                id = "user_bike_1",
+                nickname = "MI MOTO",
+                brandModel = "DUKE 390",
+                plateNumber = "99AA1",
+                currentOdometerKm = 1800.0,
+                isConfigured = true
+            )
+        )
+
+        val repo2 = com.example.data.MotoRepository(context)
+        assertTrue(repo2.profile.value.isConfigured)
+        assertEquals("MI MOTO", repo2.profile.value.nickname)
+        assertEquals(1800.0, repo2.profile.value.currentOdometerKm, 0.01)
+
+        repo2.resetAllAppData()
+
+        val repo3 = com.example.data.MotoRepository(context)
+        assertEquals(false, repo3.profile.value.isConfigured)
+        assertTrue(repo3.garage.value.isEmpty())
+    }
 }

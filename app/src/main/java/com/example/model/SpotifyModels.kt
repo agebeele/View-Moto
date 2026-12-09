@@ -30,7 +30,8 @@ data class SpotifyPlaybackState(
     val positionSeconds: Int = 0,
     val isShuffle: Boolean = false,
     val isRepeat: Boolean = false,
-    val volumePercent: Int = 85
+    val volumePercent: Int = 85,
+    val activeDeviceName: String? = null
 ) {
     val progressFraction: Float
         get() = if (currentTrack.durationSeconds > 0) {
