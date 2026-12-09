@@ -29,6 +29,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.GraphicEq
@@ -49,6 +51,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -95,6 +98,9 @@ fun SpotifyScreen(
     onLogin: (String, String) -> Unit,
     onLoginWithWeb: () -> Unit = {},
     onLogout: () -> Unit,
+    isAuthenticating: Boolean = false,
+    authError: String? = null,
+    onDismissAuthError: () -> Unit = {},
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -563,6 +569,89 @@ fun SpotifyScreen(
                 }
             }
 
+            if (isAuthenticating) {
+                Surface(
+                    color = SpotifyGreen.copy(alpha = 0.14f),
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, SpotifyGreen.copy(alpha = 0.5f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        CircularProgressIndicator(
+                            color = SpotifyGreen,
+                            strokeWidth = 2.5.dp,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = "Conectando con Spotify y cargando tus canciones...",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = primaryText
+                        )
+                    }
+                }
+            }
+
+            if (!authError.isNullOrBlank()) {
+                Surface(
+                    color = AlertRed.copy(alpha = 0.12f),
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, AlertRed.copy(alpha = 0.6f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp)
+                        .testTag("spotify_auth_error_banner")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.ErrorOutline,
+                                contentDescription = null,
+                                tint = AlertRed,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Text(
+                                text = authError,
+                                fontSize = 12.sp,
+                                color = primaryText,
+                                lineHeight = 16.sp
+                            )
+                        }
+                        IconButton(
+                            onClick = onDismissAuthError,
+                            modifier = Modifier.size(32.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = "Cerrar aviso",
+                                tint = secondaryText,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
+            val emptyLibraryHint = if (currentUser.isConnected) {
+                "No se encontraron canciones en 'Tus me gusta' de esta cuenta."
+            } else {
+                "Inicia sesión con tu cuenta de Spotify para ver y reproducir tus canciones de 'Tus me gusta'."
+            }
+
             if (isLandscape) {
                 Row(
                     modifier = Modifier
@@ -604,8 +693,27 @@ fun SpotifyScreen(
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                             contentPadding = PaddingValues(bottom = 12.dp)
                         ) {
-                            itemsIndexed(likedTracks) { _, track ->
-                                trackItemCard(track)
+                            if (likedTracks.isEmpty()) {
+                                item {
+                                    Card(
+                                        shape = RoundedCornerShape(14.dp),
+                                        colors = CardDefaults.cardColors(containerColor = cardBg),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .border(1.dp, borderColor, RoundedCornerShape(14.dp))
+                                    ) {
+                                        Text(
+                                            text = emptyLibraryHint,
+                                            fontSize = 12.sp,
+                                            color = secondaryText,
+                                            modifier = Modifier.padding(14.dp)
+                                        )
+                                    }
+                                }
+                            } else {
+                                itemsIndexed(likedTracks) { _, track ->
+                                    trackItemCard(track)
+                                }
                             }
                         }
                     }
@@ -628,8 +736,27 @@ fun SpotifyScreen(
                             color = primaryText
                         )
                     }
-                    itemsIndexed(likedTracks) { _, track ->
-                        trackItemCard(track)
+                    if (likedTracks.isEmpty()) {
+                        item {
+                            Card(
+                                shape = RoundedCornerShape(14.dp),
+                                colors = CardDefaults.cardColors(containerColor = cardBg),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .border(1.dp, borderColor, RoundedCornerShape(14.dp))
+                            ) {
+                                Text(
+                                    text = emptyLibraryHint,
+                                    fontSize = 12.sp,
+                                    color = secondaryText,
+                                    modifier = Modifier.padding(14.dp)
+                                )
+                            }
+                        }
+                    } else {
+                        itemsIndexed(likedTracks) { _, track ->
+                            trackItemCard(track)
+                        }
                     }
                     item { Spacer(modifier = Modifier.height(8.dp)) }
                 }

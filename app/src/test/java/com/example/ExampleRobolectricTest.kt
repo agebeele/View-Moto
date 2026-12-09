@@ -85,4 +85,27 @@ class ExampleRobolectricTest {
         assertEquals(0, vm.selectedTab.value)
         assertEquals(false, vm.canNavigateBackTab.value)
     }
+
+    @Test
+    fun `spotify oauth builds valid pkce authorize url and reports errors`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val spotify = com.example.service.SpotifyMusicService(context)
+        spotify.spotifyClientId = "test_client_id_12345"
+
+        val url = spotify.buildOAuthLoginUrl()
+        val parsed = android.net.Uri.parse(url)
+
+        assertEquals("https", parsed.scheme)
+        assertEquals("accounts.spotify.com", parsed.host)
+        assertEquals("/authorize", parsed.path)
+        assertEquals("test_client_id_12345", parsed.getQueryParameter("client_id"))
+        assertEquals("code", parsed.getQueryParameter("response_type"))
+        assertEquals("motodash://callback", parsed.getQueryParameter("redirect_uri"))
+        assertEquals("S256", parsed.getQueryParameter("code_challenge_method"))
+        assertTrue(!parsed.getQueryParameter("code_challenge").isNullOrBlank())
+        assertTrue(!parsed.getQueryParameter("state").isNullOrBlank())
+
+        spotify.handleOAuthRedirectUri(android.net.Uri.parse("motodash://callback?error=access_denied"))
+        assertEquals("Cancelaste la autorización en Spotify.", spotify.lastAuthError.value)
+    }
 }

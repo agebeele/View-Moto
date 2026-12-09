@@ -82,11 +82,14 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        setIntent(intent)
         intent.data?.let { handleDeepLink(it) }
     }
 
     private fun handleDeepLink(uri: Uri) {
-        if (uri.scheme == "motodash" && uri.host == "callback") {
+        if (uri.scheme.equals("motodash", ignoreCase = true) &&
+            uri.host.equals("callback", ignoreCase = true)
+        ) {
             viewModel.handleSpotifyRedirect(uri)
             viewModel.setSpotifyScreenVisible(true)
         }
@@ -123,6 +126,8 @@ fun MainAppContent(viewModel: MotoDashboardViewModel) {
     val spotifyLikedTracks by viewModel.spotifyLikedTracks.collectAsState()
     val spotifyCurrentUser by viewModel.spotifyCurrentUser.collectAsState()
     val spotifyAccounts by viewModel.spotifyAccounts.collectAsState()
+    val spotifyIsAuthenticating by viewModel.spotifyIsAuthenticating.collectAsState()
+    val spotifyAuthError by viewModel.spotifyAuthError.collectAsState()
 
     val accentColor = MaterialTheme.colorScheme.primary
 
@@ -261,6 +266,9 @@ fun MainAppContent(viewModel: MotoDashboardViewModel) {
                         onLogin = { user, plan -> viewModel.loginSpotify(user, plan) },
                         onLoginWithWeb = { viewModel.openSpotifyLoginInBrowser() },
                         onLogout = { viewModel.logoutSpotify() },
+                        isAuthenticating = spotifyIsAuthenticating,
+                        authError = spotifyAuthError,
+                        onDismissAuthError = { viewModel.clearSpotifyAuthError() },
                         onBack = { viewModel.setSpotifyScreenVisible(false) }
                     )
                 }

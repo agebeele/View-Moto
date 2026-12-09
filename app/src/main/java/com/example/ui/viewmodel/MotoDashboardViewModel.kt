@@ -321,6 +321,10 @@ class MotoDashboardViewModel(application: Application) : AndroidViewModel(applic
         spotifyService.handleOAuthRedirectUri(uri)
     }
 
+    fun clearSpotifyAuthError() {
+        spotifyService.clearAuthError()
+    }
+
     // Garage & Motorcycle Selector
     fun setBikeSelectorVisible(visible: Boolean) {
         _showBikeSelectorDialog.value = visible
